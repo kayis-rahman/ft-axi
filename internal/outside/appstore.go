@@ -52,19 +52,23 @@ func newWebSession(ctx context.Context) *webSession {
 	return s
 }
 
-// appStoreSources also says whose turn an open App Review rejection is, "" when
-// there is none or the messages were not read.
-func appStoreSources(ctx context.Context, app string, session *webSession) ([]Source, string) {
-	reviews, errReviews := ascList(ctx, []string{"reviews", "list", "--app", app}, reviewItem)
-	feedback, errFeedback := ascList(ctx, []string{"testflight", "feedback", "list", "--app", app}, testerItem)
-	crashes, errCrashes := ascList(ctx, []string{"testflight", "crashes", "list", "--app", app}, testerItem)
-	messages, turn, errMessages := appReview(ctx, app, session)
-	return []Source{
-		source(sourceReviews, reviews, errReviews),
-		source(sourceFeedback, feedback, errFeedback),
-		source(sourceCrashes, crashes, errCrashes),
-		source(sourceAppReview, messages, errMessages),
-	}, turn
+// appStoreSources reads the sources want picks. It also says whose turn an open
+// App Review rejection is, "" when there is none or the messages were not read.
+func appStoreSources(ctx context.Context, app string, session func() *webSession, want pick) (sources []Source, turn string) {
+	list := func(name string, item func(string, attributes) Item, args ...string) {
+		if want(name) {
+			items, err := ascList(ctx, append(args, "--app", app), item)
+			sources = append(sources, source(name, items, err))
+		}
+	}
+	list(sourceReviews, reviewItem, "reviews", "list")
+	list(sourceFeedback, testerItem, "testflight", "feedback", "list")
+	list(sourceCrashes, testerItem, "testflight", "crashes", "list")
+	if want(sourceAppReview) {
+		messages, whose, err := appReview(ctx, app, session())
+		sources, turn = append(sources, source(sourceAppReview, messages, err)), whose
+	}
+	return sources, turn
 }
 
 // attributes holds only what an item shows. A tester's email address is in the

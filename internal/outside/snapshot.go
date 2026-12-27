@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -51,6 +53,7 @@ type Item struct {
 // keeps the items of its last successful read, marked stale, and ReadAt stays
 // the time of that read.
 type Source struct {
+	Retry
 	Source string `json:"source"`
 	State  string `json:"state"`
 	Why    string `json:"why,omitempty"`
@@ -59,9 +62,15 @@ type Source struct {
 	Items  []Item `json:"items"`
 }
 
-// Listing is one app on one store in a snapshot.
+// Listing is one app on one store in a snapshot. While its status cannot be read,
+// State is unread and Status, Detail and ReadAt stay those of the last read that
+// worked, marked stale. A status never read is "unread".
 type Listing struct {
 	StoreStatus
+	Retry
+	State string `json:"state"`
+	Why   string `json:"why,omitempty"`
+	Stale bool   `json:"stale,omitempty"`
 	// Turn is "reply owed" or "waiting on Apple" while App Review has open
 	// issues; it is also the end of Status.
 	Turn    string   `json:"turn,omitempty"`
@@ -78,7 +87,7 @@ type Snapshot struct {
 func (s Snapshot) Unread() int {
 	n := 0
 	for _, l := range s.Stores {
-		if l.Status == statusUnread {
+		if l.State == stateUnread {
 			n++
 		}
 		for _, src := range l.Sources {
@@ -94,7 +103,7 @@ func (s Snapshot) Unread() int {
 // with no network does not manage.
 func (s Snapshot) anyRead() bool {
 	for _, l := range s.Stores {
-		if l.Status != statusUnread {
+		if l.State != stateUnread {
 			return true
 		}
 	}
@@ -181,64 +190,49 @@ func (k Keeper) Save(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	seen := map[string]string{}
-	if err := load(filepath.Join(k.Dir, seenFile), &seen); err != nil {
+	seen, err := k.seen()
+	if err != nil {
 		return Snapshot{}, err
 	}
 	now := k.Now().UTC().Truncate(time.Second)
-	stamp := now.Format(time.RFC3339)
-	snap := Snapshot{SavedAt: stamp, Stores: readAll(ctx, listings(k.Apps))}
-	for i := range snap.Stores {
-		l := &snap.Stores[i]
-		l.Detail = redact(l.Detail)
-		for j := range l.Sources {
-			src := &l.Sources[j]
-			src.Why = redact(src.Why)
-			if src.State == stateRead {
-				src.ReadAt = stamp
-			} else if old, ok := before.source(l.App, l.Store, src.Source); ok {
-				src.ReadAt, src.Items = old.ReadAt, old.Items
-				src.Stale = old.ReadAt != ""
-			}
-			if src.Items == nil {
-				src.Items = []Item{}
-			}
-			for n := range src.Items {
-				it := &src.Items[n]
-				it.Author, it.Title, it.Text = redact(it.Author), redact(it.Title), redact(it.Text)
-				key := l.App + "|" + l.Store + "|" + src.Source + "|" + it.ID
-				fresh := seen[key] == ""
-				if fresh {
-					seen[key] = stamp
-				}
-				it.FirstSeen, it.New = seen[key], fresh
-			}
-		}
+	var jobs []job
+	for _, spec := range listings(k.Apps) {
+		jobs = append(jobs, job{spec: spec, old: before.listing(spec), want: func(string) bool { return true }})
 	}
+	results := readAll(ctx, jobs)
+	snap := Snapshot{SavedAt: now.Format(time.RFC3339), Stores: make([]Listing, len(jobs))}
+	for i, j := range jobs {
+		snap.Stores[i], _ = merge(j, results[i], now, seen, false)
+	}
+	return snap, k.store(snap, seen, now)
+}
+
+// seen is when each item was first read.
+func (k Keeper) seen() (map[string]string, error) {
+	seen := map[string]string{}
+	return seen, load(filepath.Join(k.Dir, seenFile), &seen)
+}
+
+func (k Keeper) store(snap Snapshot, seen map[string]string, now time.Time) error {
 	day := now.In(k.Zone).Format("2006-01-02")
 	// seen is written last: a read cut short shows an item as new again rather
 	// than never.
 	if err := save(filepath.Join(k.Dir, "history", day+".json"), snap); err != nil {
-		return Snapshot{}, err
+		return err
 	}
 	if err := save(k.Path(), snap); err != nil {
-		return Snapshot{}, err
+		return err
 	}
-	return snap, save(filepath.Join(k.Dir, seenFile), seen)
+	return save(filepath.Join(k.Dir, seenFile), seen)
 }
 
-func (s Snapshot) source(app, store, name string) (Source, bool) {
+func (s Snapshot) listing(spec listing) Listing {
 	for _, l := range s.Stores {
-		if l.App != app || l.Store != store {
-			continue
-		}
-		for _, src := range l.Sources {
-			if src.Source == name {
-				return src, true
-			}
+		if l.App == spec.app && l.Store == spec.store {
+			return l
 		}
 	}
-	return Source{}, false
+	return Listing{}
 }
 
 var email = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
@@ -246,32 +240,157 @@ var email = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)
 // redact takes email addresses out of text a tester, a player or asc wrote.
 func redact(s string) string { return email.ReplaceAllString(s, "[email removed]") }
 
-// readAll reads every listing at once, in the listings' order.
-func readAll(ctx context.Context, each []listing) []Listing {
-	// Asked only when an app is on the App Store.
+// job is what to read of one listing, beside what the last snapshot holds of it.
+type job struct {
+	at   int
+	spec listing
+	old  Listing
+	want pick
+}
+
+// result is what a job read. turn is set only when App Review messages were read.
+type result struct {
+	status  *StoreStatus
+	sources []Source
+	turn    string
+}
+
+// readAll makes every job's reads at once, in the jobs' order.
+func readAll(ctx context.Context, jobs []job) []result {
+	// Asked only when App Review messages are read.
 	session := sync.OnceValue(func() *webSession { return newWebSession(ctx) })
-	all := make([]Listing, len(each))
+	all := make([]result, len(jobs))
 	var wait sync.WaitGroup
-	for i, l := range each {
+	for i, j := range jobs {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			all[i] = Listing{StoreStatus: readListing(ctx, l)}
+			l, r := j.spec, &all[i]
+			// A page's source depends on whether the page is public.
+			status := j.old.Status
+			if j.want(statusRead) {
+				s := readListing(ctx, l)
+				r.status, status = &s, s.Status
+			}
 			switch l.store {
 			case appStore:
-				all[i].Sources, all[i].Turn = appStoreSources(ctx, l.ascID, session())
-				if all[i].Turn != "" && all[i].Status != statusUnread {
-					all[i].Status += ", " + all[i].Turn
-				}
+				r.sources, r.turn = appStoreSources(ctx, l.ascID, session, j.want)
 			case itchIO:
-				all[i].Sources = pageSources(ctx, l, all[i].Status, sourceComments, l.url, itchComments)
+				if j.want(sourceComments) {
+					r.sources = pageSources(ctx, l, status, sourceComments, l.url, itchComments)
+				}
 			case tapTap:
-				all[i].Sources = pageSources(ctx, l, all[i].Status, sourceReviews, l.url+"/review", tapTapReviews(l.url))
+				if j.want(sourceReviews) {
+					r.sources = pageSources(ctx, l, status, sourceReviews, l.url+"/review", tapTapReviews(l.url))
+				}
 			}
 		}()
 	}
 	wait.Wait()
 	return all
+}
+
+// Read is one read a retry made: a listing's status when Source is empty.
+type Read struct {
+	App, Store, Source string
+	// Why is empty for a read that worked.
+	Why string
+}
+
+// merge puts what a job read over what was there. A read that failed keeps what
+// the last one that worked showed. retrying keeps the reads not made.
+func merge(j job, r result, now time.Time, seen map[string]string, retrying bool) (Listing, []Read) {
+	old, l := j.old, j.old
+	stamp := now.Format(time.RFC3339)
+	oldBase := strings.TrimSuffix(old.Status, ", "+old.Turn)
+	base := oldBase
+	var made []Read
+	if s := r.status; s != nil {
+		l.App, l.Store, l.URL = s.App, s.Store, s.URL
+		s.Detail = redact(s.Detail)
+		if s.Status != statusUnread {
+			l.StoreStatus, base = *s, s.Status
+			l.State, l.Why, l.Stale, l.Retry = stateRead, "", false, Retry{}
+		} else {
+			l.State, l.Why, l.Retry = stateUnread, s.Detail, failedAt(now, old.Retry, retrying)
+			l.Stale = oldBase != "" && oldBase != statusUnread
+			if !l.Stale {
+				l.StoreStatus, base = *s, s.Status
+			}
+		}
+		made = append(made, Read{App: l.App, Store: l.Store, Why: l.Why})
+	}
+
+	sources := r.sources
+	if retrying {
+		sources = slices.Clone(old.Sources)
+		// A page no longer public has nothing to read.
+		if r.status != nil && base == statusNotPublic && j.spec.ascID == "" {
+			sources = nil
+		}
+	}
+	appReviewRead := false
+	for n := range sources {
+		src := &sources[n]
+		if retrying {
+			i := slices.IndexFunc(r.sources, func(x Source) bool { return x.Source == src.Source })
+			if i < 0 {
+				continue
+			}
+			*src = r.sources[i]
+		}
+		prior, _ := old.source(src.Source)
+		src.Why = redact(src.Why)
+		if src.State == stateRead {
+			src.ReadAt = stamp
+			appReviewRead = appReviewRead || src.Source == sourceAppReview
+		} else {
+			src.ReadAt, src.Items = prior.ReadAt, slices.Clone(prior.Items)
+			src.Stale = prior.ReadAt != ""
+			src.Retry = failedAt(now, prior.Retry, retrying)
+		}
+		if src.Items == nil {
+			src.Items = []Item{}
+		}
+		for i := range src.Items {
+			it := &src.Items[i]
+			it.Author, it.Title, it.Text = redact(it.Author), redact(it.Title), redact(it.Text)
+			key := l.App + "|" + l.Store + "|" + src.Source + "|" + it.ID
+			fresh := seen[key] == ""
+			if fresh {
+				seen[key] = stamp
+			}
+			it.FirstSeen, it.New = seen[key], fresh
+		}
+		if retrying {
+			made = append(made, Read{App: l.App, Store: l.Store, Source: src.Source, Why: src.Why})
+		}
+	}
+	l.Sources = sources
+
+	// Whose turn it is comes from the App Review messages. While they cannot be
+	// read, the last answer holds for as long as Apple's state is the same one.
+	appReview, _ := l.source(sourceAppReview)
+	switch {
+	case appReviewRead:
+		l.Turn = r.turn
+	case appReview.State != stateRead && (base != oldBase || l.Detail != old.Detail):
+		l.Turn = ""
+	}
+	l.Status = base
+	if l.Turn != "" && base != statusUnread {
+		l.Status += ", " + l.Turn
+	}
+	return l, made
+}
+
+func (l Listing) source(name string) (Source, bool) {
+	for _, src := range l.Sources {
+		if src.Source == name {
+			return src, true
+		}
+	}
+	return Source{}, false
 }
 
 func source(name string, items []Item, err error) Source {

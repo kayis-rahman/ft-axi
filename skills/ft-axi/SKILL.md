@@ -105,10 +105,10 @@ Start nightly GitHub workflows at 4:00 in the time zone the settings file names.
 
 ## timer stores
 
-Save what each store says about your apps once a day from 7:00 in the time zone the settings file names, as "ft-axi outside stores --save" does. It only reads.
+Save what each store says about your apps once a day from 7:00 in the time zone the settings file names, as "ft-axi outside stores --save" does, and read again after 5, 30 and 120 minutes what failed. It only reads.
 
 - `ft-axi timer stores plan`: when the read is due and where the snapshot is
-- `ft-axi timer stores tick [flags]`: save the snapshot if today's is due and not saved (used by the launch job)
+- `ft-axi timer stores tick [flags]`: save the snapshot if today's is due and not saved, or make the retries that are due (used by the launch job)
 - `ft-axi timer stores install`: load the launchd job that runs tick every five minutes
 - `ft-axi timer stores uninstall`: remove the launchd job
 - `ft-axi timer stores plist`: print the launchd job

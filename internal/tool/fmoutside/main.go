@@ -56,10 +56,11 @@ and crashes (the API key) and the messages of its latest App Review submission (
 show", only while "asc web auth status" says the cached Apple session is live; it never signs in),
 and the comments of an itch.io page and reviews of a public TapTap page. It saves all of it in
 ~/Library/Application Support/fm-stores/: snapshot.json, one history/DAY.json a day and seen.json,
-readable by the owner only. An item is "new" in the first snapshot that shows it. An unread source
-keeps what it last showed, marked stale. No tester email address is kept. With --json it prints
-the snapshot. It exits 1 if anything is unread; the snapshot is saved all the same.
-"ft-axi timer stores" runs it daily.
+readable by the owner only. An item is "new" in the first read that shows it. A listing status or
+source that cannot be read has state "unread" and keeps what it last showed, marked stale. No
+tester email address is kept. With --json it prints the snapshot. It exits 1 if anything is unread;
+the snapshot is saved all the same. "ft-axi timer stores" runs it daily and reads again after 5, 30
+and 120 minutes what failed, here or in its own read.
 `,
 }
 
@@ -150,7 +151,8 @@ func saveStores(asJSON bool, out io.Writer) int {
 	var stores, sources [][]any
 	for _, l := range snap.Stores {
 		detail, _ := axi.Truncate(l.Detail, 300)
-		stores = append(stores, []any{l.App, l.Store, l.Status, detail})
+		why, _ := axi.Truncate(l.Why, 300)
+		stores = append(stores, []any{l.App, l.Store, l.Status, detail, l.State, why})
 		for _, s := range l.Sources {
 			fresh := 0
 			for _, it := range s.Items {
@@ -163,7 +165,7 @@ func saveStores(asJSON bool, out io.Writer) int {
 		}
 	}
 	d.Field("saved", axi.Tilde(keeper.Path()))
-	d.Table("stores", "none", []string{"app", "store", "status", "detail"}, stores)
+	d.Table("stores", "none", []string{"app", "store", "status", "detail", "state", "why"}, stores)
 	d.Table("sources", "none", []string{"app", "store", "source", "state", "items", "new", "why"}, sources)
 	if _, err := io.WriteString(out, d.String()); err != nil {
 		return axi.Fail(out, err)

@@ -5,7 +5,8 @@
 // Apple session keeps the last messages, marked stale, and nothing signs in;
 // an item is new in the first read that shows it; the files are mode 600 and no
 // tester email is kept; a rejection that waits on Apple does not read like one
-// that owes a reply.
+// that owes a reply. As asked later, a source that fails keeps its last known
+// status.
 //
 // The App Store answers are captured from asc 7.19.2 and the pages from
 // itch.io and taptap.io, with identifiers, people and their words replaced. No
@@ -249,7 +250,8 @@ func TestAnEndedAppleSessionKeepsTheLastMessagesAndSignsNothingIn(t *testing.T) 
 		t.Errorf("stale %v, read at %q, want the earlier read %q marked stale", now.Stale, now.ReadAt, was.ReadAt)
 	}
 	equal(t, rows(now.Items), rows(was.Items))
-	equal(t, listingOf(t, second, "Alpha", "App Store").Status+"\n", "REJECTED\n")
+	// Whose turn it was is part of the last known status.
+	equal(t, listingOf(t, second, "Alpha", "App Store").Status+"\n", "REJECTED, waiting on Apple\n")
 
 	calls, err := os.ReadFile(filepath.Join(f.dir, "calls"))
 	if err != nil {

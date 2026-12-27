@@ -1,5 +1,5 @@
 // Package fmstorestimer is fm-stores-timer, which saves the store snapshot once
-// a day from 7:00.
+// a day from 7:00 and reads again what failed.
 package fmstorestimer
 
 import (
@@ -30,10 +30,10 @@ const (
 // Spec is the tool's command table.
 var Spec = axi.Tool{
 	Old:         "fm-stores-timer",
-	Description: "Save what each store says about your apps once a day from 7:00 in the time zone the settings file names, as \"ft-axi outside stores --save\" does. It only reads.",
+	Description: "Save what each store says about your apps once a day from 7:00 in the time zone the settings file names, as \"ft-axi outside stores --save\" does, and read again after 5, 30 and 120 minutes what failed. It only reads.",
 	Commands: []*axi.Command{
 		{Name: "plan", Summary: "when the read is due and where the snapshot is"},
-		{Name: "tick", Summary: "save the snapshot if today's is due and not saved (used by the launch job)",
+		{Name: "tick", Summary: "save the snapshot if today's is due and not saved, or make the retries that are due (used by the launch job)",
 			Flags: []axi.Flag{{Name: "dry-run", Def: false, Help: "say what would happen and read nothing; only spelled exactly --dry-run"}}},
 		{Name: "install", Summary: "load the launchd job that runs tick every five minutes"},
 		{Name: "uninstall", Summary: "remove the launchd job"},
@@ -139,18 +139,13 @@ func run(args []string, now func() time.Time, out io.Writer) int {
 	return 0
 }
 
-// tick saves today's snapshot when it is due. A failed source is in the
-// snapshot and the log, not a failed tick; a read with no listing at all, as on
-// a Mac with no network yet, is tried again at the next tick.
+// tick saves today's snapshot when it is due, and otherwise makes the retries
+// that are. A failed read is in the snapshot and the log, not a failed tick; a
+// read with no listing at all, as on a Mac with no network yet, is tried again
+// whole at the next tick.
 func (t timer) tick(out io.Writer, dryRun bool) error {
 	now := t.keeper.Now()
 	say := func(line string) { fmt.Fprintln(out, now.Format(time.RFC3339), line) }
-	if now.Before(t.due(now)) {
-		if dryRun {
-			say(fmt.Sprintf("nothing is due before %d:00 %s", dueHour, t.keeper.Zone))
-		}
-		return nil
-	}
 	if !dryRun {
 		unlock, err := t.keeper.Lock(false)
 		if errors.Is(err, outside.ErrBusy) {
@@ -162,22 +157,64 @@ func (t timer) tick(out io.Writer, dryRun bool) error {
 		}
 		defer unlock()
 	}
-	done, err := t.keeper.Done(t.due(now))
-	if err != nil {
-		return err
+	full := false
+	if !now.Before(t.due(now)) {
+		done, err := t.keeper.Done(t.due(now))
+		if err != nil {
+			return err
+		}
+		full = !done
 	}
-	if done {
-		if dryRun {
+	retry := false
+	if !full {
+		var err error
+		if retry, err = t.keeper.Due(); err != nil {
+			return err
+		}
+	}
+	if dryRun {
+		switch {
+		case full:
+			say("would read the stores and save " + axi.Tilde(t.keeper.Path()))
+		case retry:
+			say("would read again what failed and save " + axi.Tilde(t.keeper.Path()))
+		case now.Before(t.due(now)):
+			say(fmt.Sprintf("nothing is due before %d:00 %s", dueHour, t.keeper.Zone))
+		default:
 			say("today's snapshot is saved")
 		}
 		return nil
 	}
-	if dryRun {
-		say("would read the stores and save " + axi.Tilde(t.keeper.Path()))
+	if !full && !retry {
 		return nil
 	}
 	if err := os.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+toolFolders); err != nil {
 		return err
+	}
+	unread := func(app, store, source, why string) {
+		if source == "" {
+			source = "status"
+		}
+		say(fmt.Sprintf("unread: %s %s %s: %s", app, store, source, why))
+	}
+	if retry {
+		_, reads, err := t.keeper.Retry(context.Background())
+		if err != nil {
+			return err
+		}
+		failed := 0
+		for _, r := range reads {
+			if r.Why != "" {
+				failed++
+			}
+		}
+		say(fmt.Sprintf("read %d failed reads again, %d failed again", len(reads), failed))
+		for _, r := range reads {
+			if r.Why != "" {
+				unread(r.App, r.Store, r.Source, r.Why)
+			}
+		}
+		return nil
 	}
 	snap, err := t.keeper.Save(context.Background())
 	if err != nil {
@@ -185,12 +222,12 @@ func (t timer) tick(out io.Writer, dryRun bool) error {
 	}
 	say(fmt.Sprintf("saved %d listings, %d reads failed", len(snap.Stores), snap.Unread()))
 	for _, l := range snap.Stores {
-		if l.Status == "unread" {
-			say(fmt.Sprintf("unread: %s %s status: %s", l.App, l.Store, l.Detail))
+		if l.State == "unread" {
+			unread(l.App, l.Store, "", l.Why)
 		}
 		for _, s := range l.Sources {
 			if s.State == "unread" {
-				say(fmt.Sprintf("unread: %s %s %s: %s", l.App, l.Store, s.Source, s.Why))
+				unread(l.App, l.Store, s.Source, s.Why)
 			}
 		}
 	}

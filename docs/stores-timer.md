@@ -1,11 +1,11 @@
 # Stores timer
 
-`ft-axi timer stores` (`bin/fm-stores-timer`) saves, once a day from 7:00 in the time zone the [settings file](settings.md) names, what each store says about your apps. A panel or another program reads the file. Nothing is submitted, published or replied to.
+`ft-axi timer stores` (`bin/fm-stores-timer`) saves, once a day from 7:00 in the time zone the [settings file](settings.md) names, what each store says about your apps, and reads again what failed. A panel or another program reads the file. Nothing is submitted, published or replied to.
 
 ## Commands
 
 - `plan`: say when the read is due and where the snapshot is.
-- `tick [--dry-run]`: from 7:00, save the snapshot unless one was saved since then. `--dry-run` reads and writes nothing.
+- `tick [--dry-run]`: from 7:00, save the snapshot unless one was saved since then; otherwise make the [retries](#retries) that are due. `--dry-run` reads and writes nothing.
 - `install` / `uninstall`: load or remove the launchd job `com.fleet-tools.stores-timer`, which runs `tick` every five minutes and logs to `~/Library/Logs/fm-stores-timer.log`. `plist` prints it. Install from a kept checkout or the [signed install](install.md), never a task worktree.
 
 `ft-axi outside stores --save` reads the same things right away, for a Refresh button. It waits for a read that is running.
@@ -19,9 +19,9 @@
 | itch.io | public or not | comments on the first page of the game page, newest first |
 | TapTap | public or not | the reviews the public review page publishes |
 
-The App Review messages use only the Apple web session `asc` has cached, asked about first with `asc web auth status`. Every `asc` command runs with `ASC_WEB_NO_AUTO_LOGIN=1`, so nothing ever signs in. When the session has ended, the messages last read stay, marked `stale` with the time they were read, until the account's owner runs `asc web auth login`.
+The App Review messages use only the Apple web session `asc` has cached, asked about first with `asc web auth status`. Every `asc` command runs with `ASC_WEB_NO_AUTO_LOGIN=1`, so nothing ever signs in. When the session has ended, the messages last read stay, marked `stale` with the time they were read, until the account's owner runs `asc web auth login`. Whose turn it was stays in the status for as long as Apple's version and submission are unchanged.
 
-While App Review has open issues, the App Store status says whose turn it is: `reply owed` when the newest message of a thread is Apple's, `waiting on Apple` when it is yours, as in `REJECTED, reply owed`. Without the messages the status stays plain.
+While App Review has open issues, the App Store status says whose turn it is: `reply owed` when the newest message of a thread is Apple's, `waiting on Apple` when it is yours, as in `REJECTED, reply owed`. Messages never read leave the status plain.
 
 ## The snapshot
 
@@ -36,7 +36,7 @@ While App Review has open issues, the App Store status says whose turn it is: `r
   "saved_at": "2026-01-01T07:00:00Z",
   "stores": [
     {
-      "app": "My Game", "store": "App Store", "status": "REJECTED, reply owed", "turn": "reply owed",
+      "app": "My Game", "store": "App Store", "status": "REJECTED, reply owed", "turn": "reply owed", "state": "read",
       "detail": "version 1.0, submission UNRESOLVED_ISSUES", "read_at": "2026-01-01T07:00:00Z", "url": "https://apps.apple.com/app/id1000000001",
       "sources": [
         {"source": "app review", "state": "read", "read_at": "2026-01-01T07:00:00Z",
@@ -48,12 +48,17 @@ While App Review has open issues, the App Store status says whose turn it is: `r
 ```
 
 - Sources are `reviews`, `testflight feedback`, `testflight crashes`, `app review`, `comments` and, for TapTap, `reviews`. A page that is not public has no source.
-- A source with `state` `unread` says why. It keeps the items of its last successful read, with `stale` true and `read_at` that read's time. A listing whose status could not be read is `unread`, never `not public`.
-- An item is `new` only in the first snapshot that shows it.
+- A listing and each source have a `state`, `read` or `unread`; an unread one says `why`. A listing whose status could not be read keeps the `status`, `detail` and `read_at` of its last successful read, with `stale` true. A source keeps that read's items and `read_at` the same way. A status never read is `unread`, never `not public`.
+- While a retry is to come, `retry_at` is its time and `retried` counts those made.
+- An item is `new` in the read that first shows it. A retry leaves what it did not read as it was.
 - Email addresses in any text are replaced, and a tester's address is never read from the answer.
+
+## Retries
+
+A listing status or source that could not be read is read again 5, 30 and 120 minutes after it failed, each on its own, and nothing else is. After the third retry it waits for the next full read, the next day's or a Refresh, which starts the three again. The times are kept in the snapshot, so they also follow a Refresh that failed, and they run before 7:00 too. When no listing's status at all could be read, the whole read is made again at every tick instead (see [rules](#rules)). A retry that comes due while the Mac sleeps runs when it wakes, and the one after it keeps its distance from that.
 
 ## Rules
 
 - A day is done once a snapshot with at least one listing read was saved since 7:00. A Mac with no network yet is tried again at the next tick.
-- A failed source does not repeat the day's read; the log says which failed.
+- A failed read does not repeat the day's read; only it is retried, and the log says which failed.
 - A Mac that was asleep or off reads when it is back that day.
