@@ -13,6 +13,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/axi"
 	"github.com/kayis-rahman/ft-axi/internal/invocation"
 	"github.com/kayis-rahman/ft-axi/internal/oldnames"
+	"github.com/kayis-rahman/ft-axi/internal/simlease"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmbraveprofile"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmcache"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmcolabgpu"
@@ -62,6 +63,10 @@ const description = "Agent tools for a Mac: the simulator lease, browser profile
 
 func main() {
 	name := filepath.Base(os.Args[0])
+	if name == simlease.LineProgram {
+		fmsim.StandIn(os.Args[1:])
+		return
+	}
 	for _, t := range tools {
 		if t.spec.Old == name {
 			invocation.Set(true, strings.Fields(t.area))
