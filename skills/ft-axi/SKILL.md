@@ -1,6 +1,6 @@
 ---
 name: ft-axi
-description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, timers, cache trimming and reports. Cache trimming also runs on Linux. Use it for any of those on a Mac."
+description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, timers, cache trimming, reports and app release numbers. Cache trimming also runs on Linux. Use it for any of those on a Mac."
 ---
 
 # ft-axi
@@ -135,6 +135,15 @@ A PreToolUse hook for Bash calls that refuses single sleeps of 2 minutes or more
 Record the Google Flow credit balance seen for an account. It opens no browser.
 
 - `ft-axi flow record <account> [flags]`: keep the balance seen for one account, replacing an older one; record it while Flow is open for work, never by a visit made only to read it
+
+## release
+
+Give an app's builds one version and build number on iOS and Android, check them before an upload and gather release notes. It asks no store.
+
+- `ft-axi release number [flags]`: print the version and build number of the commit checked out
+- `ft-axi release stamp [file...] [flags]`: write the version and number into export_presets.cfg and project.pbxproj files
+- `ft-axi release check [flags]`: refuse a build number not above each store's highest, a released version and a change without a note
+- `ft-axi release notes [flags]`: gather the change notes by epic
 
 ## install
 
