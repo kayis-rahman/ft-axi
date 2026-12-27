@@ -61,7 +61,7 @@ func (p Profile) RGB() (uint32, error) {
 // Cache names the extra drives that hold shared caches. An empty section means
 // the standard per-user folders.
 type Cache struct {
-	// WorkDrive holds cache/, offload/ and tmp/ folders.
+	// WorkDrive holds cache/, offload/, tmp/ and Xcode/ folders.
 	WorkDrive string `json:"work_drive,omitempty"`
 	// ToolsDrive holds offload/ and BuildCache/home/ folders.
 	ToolsDrive string `json:"tools_drive,omitempty"`

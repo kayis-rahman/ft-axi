@@ -81,6 +81,7 @@ Keep the shared build caches at one location each and under their size caps. An 
 - `ft-axi cache status [flags]`: show each managed cache, where it lives, its size and its cap
 - `ft-axi cache trim [flags]`: trim caches over their caps, oldest entries first (used by the hourly timer)
 - `ft-axi cache setup [flags]`: Linux: move each account's caches to the one shared location and link its default folders there (as root)
+- `ft-axi cache link [flags]`: Mac: make each tool's default cache folder a link to its one location, moving what it holds
 - `ft-axi cache install [flags]`: load the timer that runs trim every hour
 - `ft-axi cache uninstall`: remove the timer
 - `ft-axi cache plist`: print the launchd job, or on Linux the systemd units

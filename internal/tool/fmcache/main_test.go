@@ -156,7 +156,7 @@ func TestNoSettingsFailsLoudly(t *testing.T) {
 	goos = "darwin"
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
-	for _, line := range []string{"status", "trim", "trim --dry-run", "install"} {
+	for _, line := range []string{"status", "trim", "trim --dry-run", "link", "link --dry-run", "install"} {
 		var out strings.Builder
 		if code := run(strings.Fields(line), system, now, nil, &out); code != 1 || !strings.Contains(out.String(), "no settings file") {
 			t.Errorf("%q exited %d with %q", line, code, out.String())

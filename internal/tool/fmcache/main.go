@@ -47,6 +47,8 @@ var Spec = axi.Tool{
 				{Name: "users", Value: "<name,...>", Def: "", Help: "the accounts that share the caches, such as root,alice"},
 				{Name: "dry-run", Def: false, Help: "say what would be moved and linked and change nothing; only spelled exactly --dry-run"},
 			}},
+		{Name: "link", Summary: "Mac: make each tool's default cache folder a link to its one location, moving what it holds",
+			Flags: []axi.Flag{{Name: "dry-run", Def: false, Help: "say what would be moved and linked and change nothing; only spelled exactly --dry-run"}}},
 		{Name: "install", Summary: "load the timer that runs trim every hour",
 			Flags: []axi.Flag{{Name: "apart", Value: "<user=home,...>", Def: "", Help: "Linux: also trim these accounts' own caches, as each account"}}},
 		{Name: "uninstall", Summary: "remove the timer"},
@@ -97,11 +99,11 @@ func system() ([]cachetrim.Cache, error) {
 
 // exactDryRun reports whether args asks for a dry run. The flag parser also
 // takes -dry-run and --dry-run=true, and a near miss must not turn a dry run
-// into a real one, or the reverse: apart from the named flag and its value,
+// into a real one, or the reverse: apart from the named flag and its value, if the action has one,
 // only the exact word --dry-run may follow the action.
 func exactDryRun(args []string, valueFlag string) (dryRun, ok bool) {
 	rest := slices.Clone(args[1:])
-	if i := slices.Index(rest, "--"+valueFlag); i >= 0 && i+1 < len(rest) && !strings.HasPrefix(rest[i+1], "-") {
+	if i := slices.Index(rest, "--"+valueFlag); valueFlag != "" && i >= 0 && i+1 < len(rest) && !strings.HasPrefix(rest[i+1], "-") {
 		rest = slices.Delete(rest, i, i+2)
 	}
 	switch {
@@ -130,7 +132,7 @@ func run(args []string, catalog func() ([]cachetrim.Cache, error), now time.Time
 			return axi.Fail(out, axi.Usagef("--home takes the full path of a Linux account's home"))
 		}
 		caches = cachetrim.ForHome(home)
-	case name == "status" || name == "trim" || name == "setup" || name == "install" && goos != "linux":
+	case name == "status" || name == "trim" || name == "link" || name == "setup" || name == "install" && goos != "linux":
 		if caches, err = catalog(); err != nil {
 			return axi.Fail(out, err)
 		}
@@ -154,6 +156,12 @@ func run(args []string, catalog func() ([]cachetrim.Cache, error), now time.Time
 			return axi.Fail(out, axi.Usagef("setup takes --users <name,...> and --dry-run, spelled exactly").With("Run `"+Spec.Name()+" setup --users root --dry-run`"))
 		}
 		err = setup(out, caches, call.String("users"), dryRun, busy)
+	case "link":
+		dryRun, ok := exactDryRun(args, "")
+		if !ok {
+			return axi.Fail(out, axi.Usagef("link takes nothing but --dry-run, spelled exactly").With("Run `"+Spec.Name()+" link --dry-run`"))
+		}
+		err = link(out, caches, cachetrim.Options{DryRun: dryRun, Busy: busy})
 	case "plist":
 		if goos == "linux" {
 			binary, _ := os.Executable()
@@ -276,6 +284,32 @@ func setup(out io.Writer, caches []cachetrim.Cache, users string, dryRun bool, b
 	return err
 }
 
+func link(out io.Writer, caches []cachetrim.Cache, opt cachetrim.Options) error {
+	if goos == "linux" {
+		return fmt.Errorf("link is for a Mac; on a Linux computer setup links the folders")
+	}
+	var d toon.Doc
+	d.Field("dry_run", opt.DryRun)
+	var rows [][]any
+	failed := 0
+	for _, r := range cachetrim.LinkAll(caches, opt) {
+		result := r.Action
+		if r.Error != "" {
+			result = "error: " + r.Error
+			failed++
+		}
+		rows = append(rows, []any{r.Cache.Name, axi.Tilde(r.Cache.Default), axi.Tilde(r.Cache.Path), result})
+	}
+	d.Table("links", "0 caches need a link on this Mac", []string{"name", "default", "location", "result"}, rows)
+	if _, err := io.WriteString(out, d.String()); err != nil {
+		return err
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d caches could not be linked; see the table", failed)
+	}
+	return nil
+}
+
 func status(out io.Writer, caches []cachetrim.Cache) error {
 	var d toon.Doc
 	d.Field("timer_installed", installed())
@@ -294,6 +328,11 @@ func status(out io.Writer, caches []cachetrim.Cache) error {
 			default:
 				state = "under cap"
 			}
+		}
+		// The size is of the one location; a tool still writing to its own
+		// folder is not bounded by it.
+		if !cachetrim.Linked(c) {
+			state = "default not linked"
 		}
 		rows = append(rows, []any{c.Name, axi.Tilde(c.Path), cachetrim.Human(size), cachetrim.Human(c.Cap), state})
 	}

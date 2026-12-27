@@ -58,7 +58,7 @@
 | `guard` | `ft-axi guard` | the Python rule is off |
 
 - `browser`: each profile needs its own `port`. With a `label` it also needs a `colour`, and no two profiles share either. `cache_dir` is a folder for profile caches on another drive; while it is missing, profiles cache inside themselves.
-- `cache`: `work_drive` holds `cache/`, `offload/` and `tmp/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out.
+- `cache`: `work_drive` holds `cache/`, `offload/`, `tmp/` and `Xcode/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out.
 - `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00.
 - `testlab`: all seven days are required.
 - `chat`: `files` are one build's downloads, a split model's first part first. The build with the highest `min_gpu_mib` the GPU reaches is used; one build must have `0`. `loaded_mib` is graphics memory the smallest build fills, used to tell that the model is on the GPU.

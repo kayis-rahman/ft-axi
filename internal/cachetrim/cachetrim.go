@@ -40,8 +40,12 @@ const (
 
 // Cache is one shared cache and the rule that bounds it.
 type Cache struct {
-	Name     string
-	Path     string
+	Name string
+	Path string
+	// Default is the folder the tool uses when nothing tells it otherwise.
+	// Where it differs from Path it has to be a link to Path, which LinkAll
+	// makes. Empty when something else already points the tool at Path.
+	Default  string
 	Strategy Strategy
 	Cap      int64 // ceiling in bytes
 	Trim     int64 // target after a trim; zero for ClearIdle
