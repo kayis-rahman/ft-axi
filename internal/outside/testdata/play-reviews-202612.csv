@@ -1,0 +1,4 @@
+Package Name,App Version Code,App Version Name,Reviewer Language,Device,Review Submit Date and Time,Review Submit Millis Since Epoch,Review Last Update Date and Time,Review Last Update Millis Since Epoch,Star Rating,Review Title,Review Text,Developer Reply Date and Time,Developer Reply Millis Since Epoch,Developer Reply Text,Review Link
+com.example.beta,12,1.0.2,en,b0q,2026-11-03T10:00:00Z,1793700000000,2026-12-02T10:00:00Z,1796205600000,5,Better now,"The fix works, ""thank you"".",,,,http://play.google.com/console/developers/1/app/2/user-feedback/review-details?reviewId=review-a&corpus=PUBLIC_REVIEWS
+com.example.beta,12,1.0.2,en,a15,2026-12-20T08:00:00Z,1797753600000,2026-12-20T08:00:00Z,1797753600000,2,,"It stops on level 3.
+Write to pat.tester@example.org",,,,http://play.google.com/console/developers/1/app/2/user-feedback/review-details?reviewId=review-b&corpus=PUBLIC_REVIEWS

@@ -109,7 +109,7 @@ func (k Keeper) Retry(ctx context.Context) (snap Snapshot, read []Read, err erro
 	if len(jobs) == 0 {
 		return before, nil, nil
 	}
-	results := readAll(ctx, jobs)
+	results := k.readAll(ctx, jobs, now)
 	snap = before
 	snap.Stores = slices.Clone(before.Stores)
 	seen, err := k.seen()

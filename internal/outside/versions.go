@@ -13,7 +13,7 @@ import (
 // read, so it is not counted as one.
 const (
 	statePending = "pending"
-	pendingPlay  = "Google Play versions need the Play reader, which is not added yet"
+	pendingPlay  = "Google Play versions are not read yet"
 )
 
 // Version is one build as a store holds it. Date is when it was uploaded, set

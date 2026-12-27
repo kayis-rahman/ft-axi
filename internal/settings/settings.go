@@ -120,6 +120,12 @@ type Stores struct {
 	Apps []App `json:"apps"`
 	// TimeZone is whose 7:00 the daily store read is due at.
 	TimeZone string `json:"time_zone,omitempty"`
+	// PlayKeyFile is a Google service account key, a whole path or one under
+	// "~/". Without it Google Play is read from its public page only.
+	PlayKeyFile string `json:"play_key_file,omitempty"`
+	// PlayReportsBucket is the Cloud Storage bucket of the developer account's
+	// reports, which the reviews are read from.
+	PlayReportsBucket string `json:"play_reports_bucket,omitempty"`
 }
 
 // App is one app and where it is listed. A store it is not on is left out.
