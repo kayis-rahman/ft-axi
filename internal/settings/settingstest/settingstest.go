@@ -34,7 +34,7 @@ func Example() settings.Settings {
 				{MinGPUMiB: 20000, Context: 65536, Files: []string{model + "middle-00001-of-00002.gguf", model + "middle-00002-of-00002.gguf"}},
 				{MinGPUMiB: 0, Context: 16384, Files: []string{model + "small-00001-of-00002.gguf", model + "small-00002-of-00002.gguf"}},
 			}},
-		Stores: &settings.Stores{Apps: []settings.App{
+		Stores: &settings.Stores{TimeZone: "Europe/Dublin", Apps: []settings.App{
 			{Name: "Alpha", AppStoreID: "1000000001", PlayPackage: "com.example.alpha"},
 			{Name: "Beta", AppStoreID: "1000000002", PlayPackage: "com.example.beta", ItchURL: "https://example.itch.io/beta"},
 			{Name: "Gamma", AppStoreID: "1000000003", PlayPackage: "com.example.gamma", TapTapID: "1000000003"},

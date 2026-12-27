@@ -1,0 +1,6 @@
+{
+  "authenticated": false,
+  "passwordStored": false,
+  "appleId": "owner@example.com",
+  "autoSignIn": false
+}

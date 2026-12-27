@@ -11,10 +11,11 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi memory` | lists what holds memory and why |
 | `ft-axi stop-folder` | ends what still runs from a build folder |
 | `ft-axi sheet` | puts pictures, or a video's frames, on one contact sheet |
-| `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store |
+| `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages and comments |
 | `ft-axi stats` | token and review figures for agent tasks |
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
+| `ft-axi timer stores` | saves what each store says about your apps once a day, for a panel to read |
 | `ft-axi guard` | a tool-call hook that refuses long sleeps and commands that would sign in unasked |
 
 `ft-axi <area> --help` lists an area's actions, and `skills/ft-axi/SKILL.md` lists them all for an agent.

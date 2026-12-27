@@ -67,6 +67,7 @@ func TestOldNamesAndAreasReachTheSameTool(t *testing.T) {
 		{"fm-cache", "cache"},
 		{"fm-stats", "stats"},
 		{"fm-nightly-timer", "timer nightly"},
+		{"fm-stores-timer", "timer stores"},
 		{"fm-testlab-timer", "timer testlab"},
 		{"fm-guard", "guard"},
 	} {
@@ -141,8 +142,9 @@ func TestTheHomeViewReadsThisMacAndChangesNothing(t *testing.T) {
 		"sim:\n  lease: none\n",
 		"browsers_up: ",
 		"nightly_timer:\n  installed: false\n",
+		"stores_timer:\n  installed: false\n",
 		"testlab_timer:\n  installed: false\n",
-		"areas[12]{area,old_name}:\n  sim,fm-sim\n",
+		"areas[13]{area,old_name}:\n  sim,fm-sim\n",
 		"cache,fm-cache\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -227,6 +229,10 @@ func TestATimersLaunchAgentRunsThatTimerAgain(t *testing.T) {
 			"<array><string>" + dir + "/fm-testlab-timer</string><string>tick</string></array>"},
 		{"fm-nightly-timer", []string{"plist"},
 			"<array><string>" + dir + "/fm-nightly-timer</string><string>tick</string></array>"},
+		{"fm-stores-timer", []string{"plist"},
+			"<array><string>" + dir + "/fm-stores-timer</string><string>tick</string></array>"},
+		{"ft-axi", []string{"timer", "stores", "plist"},
+			"<array><string>" + dir + "/ft-axi</string><string>timer</string><string>stores</string><string>tick</string></array>"},
 		{"ft-axi", []string{"timer", "testlab", "plist"},
 			"<array><string>" + dir + "/ft-axi</string><string>timer</string><string>testlab</string><string>tick</string></array>"},
 		{"ft-axi", []string{"timer", "nightly", "plist"},

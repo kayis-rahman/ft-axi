@@ -37,6 +37,7 @@ const (
 type web struct {
 	mu       sync.Mutex
 	status   map[string]int
+	body     map[string]string
 	requests []*http.Request
 }
 
@@ -49,7 +50,7 @@ func (w *web) RoundTrip(r *http.Request) (*http.Response, error) {
 		// Anywhere a redirect leads answers, as a consent page does.
 		code = http.StatusOK
 	}
-	res := &http.Response{StatusCode: code, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("")), Request: r}
+	res := &http.Response{StatusCode: code, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(w.body[r.URL.String()])), Request: r}
 	if code == http.StatusFound {
 		res.Header.Set("Location", "https://consent.google.com/m")
 	}
@@ -63,7 +64,7 @@ func withStores(t *testing.T) (fixture, *web) {
 	settingstest.Write(t, f.dir, settingstest.Example())
 	// One app's version differs, so a row cannot pass with another app's reading.
 	f.write("asc-1000000002.stdout", edit(t, captured(t, "asc-review-status.json"), `"version": "1.0"`, `"version": "1.0.0"`))
-	w := &web{status: map[string]int{playAlpha: 404, playBeta: 200, playGamma: 200, itchBeta: 200, tapGamma: 404}}
+	w := &web{status: map[string]int{playAlpha: 404, playBeta: 200, playGamma: 200, itchBeta: 200, tapGamma: 404}, body: map[string]string{}}
 	real := http.DefaultTransport
 	http.DefaultTransport = w
 	t.Cleanup(func() { http.DefaultTransport = real })

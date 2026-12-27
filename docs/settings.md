@@ -39,6 +39,7 @@
     ]
   },
   "stores": {
+    "time_zone": "Europe/London",
     "apps": [
       {"name": "My Game", "app_store_id": "1000000001", "play_package": "com.example.game", "itch_url": "https://example.itch.io/game", "taptap_id": "1000000001"}
     ]
@@ -54,7 +55,7 @@
 | `nightly` | `ft-axi timer nightly` | the timer stops with an error |
 | `testlab` | `ft-axi timer testlab` | the timer stops with an error |
 | `chat` | `ft-axi colab chat` and `up` | they stop with an error before anything is rented |
-| `stores` | `ft-axi outside stores` | it stops with an error; `outside check` does not need it |
+| `stores` | `ft-axi outside stores`, `ft-axi timer stores` | it stops with an error; `outside check` does not need it |
 | `guard` | `ft-axi guard` | the Python rule is off |
 
 - `browser`: each profile needs its own `port`. With a `label` it also needs a `colour`, and no two profiles share either. `cache_dir` is a folder for profile caches on another drive; while it is missing, profiles cache inside themselves.
@@ -62,4 +63,4 @@
 - `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00.
 - `testlab`: all seven days are required.
 - `chat`: `files` are one build's downloads, a split model's first part first. The build with the highest `min_gpu_mib` the GPU reaches is used; one build must have `0`. `loaded_mib` is graphics memory the smallest build fills, used to tell that the model is on the GPU.
-- `stores`: apps are listed in this order. Each needs a `name` and at least one of `app_store_id` (read with `asc` and its stored API key), `play_package`, `itch_url` and `taptap_id` (read from the public page).
+- `stores`: apps are listed in this order. Each needs a `name` and at least one of `app_store_id` (read with `asc` and its stored API key), `play_package`, `itch_url` and `taptap_id` (read from the public page). `time_zone` is whose 7:00 the [stores timer](stores-timer.md) is due at; only the timer needs it.

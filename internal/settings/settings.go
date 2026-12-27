@@ -118,6 +118,8 @@ type Build struct {
 type Stores struct {
 	// Apps is in the order they are listed.
 	Apps []App `json:"apps"`
+	// TimeZone is whose 7:00 the daily store read is due at.
+	TimeZone string `json:"time_zone,omitempty"`
 }
 
 // App is one app and where it is listed. A store it is not on is left out.
