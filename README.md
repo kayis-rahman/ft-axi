@@ -32,7 +32,28 @@ cd ft-axi
 go run ./cmd/ft-axi install --unsigned
 ```
 
-This builds the program into `~/.local/bin`. [docs/install.md](docs/install.md) explains the signed install, which keeps macOS permissions across updates.
+This builds the program into `~/.local/bin`; put that folder on your `PATH`, then run `ft-axi --help`. [docs/install.md](docs/install.md) covers updating, removing and the signed install, which keeps macOS permissions across updates.
+
+## What each area needs
+
+| Area | Also needs |
+|---|---|
+| `sim` | Xcode |
+| `browser` | Brave in `/Applications`, and a `browser` section in the settings. Tabs close by themselves at task end only under the Infinitary app; elsewhere run `ft-axi browser tab close-all` |
+| `colab` | the `colab` CLI, signed in. `sfx` also needs a Hugging Face token, `chat` a settings section, `chat --web` Tailscale |
+| `sheet` | `ffmpeg`, for video only |
+| `outside` | `asc` for the App Store, `gh` for workflows |
+| `timer nightly`, `timer testlab` | `gh`, signed in, and their settings sections |
+| `timer stores` | `asc` for the App Store, and a `stores` section |
+| `release` | Git. It also runs in CI without installing ([docs/release.md](docs/release.md)) |
+
+## More docs
+
+- [Installing](docs/install.md) and [settings](docs/settings.md)
+- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md)
+- Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md)
+- [Programs left running from a build folder](docs/stop-folder.md)
+- [Contributing](CONTRIBUTING.md): report issues and send pull requests
 
 ## Settings
 
