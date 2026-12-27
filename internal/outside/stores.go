@@ -29,7 +29,9 @@ type listing struct {
 	// ascID is the App Store Connect app ID, set for the App Store only. Every
 	// other store is read through its public page.
 	ascID string
-	url   string
+	// playPackage is set for Google Play only.
+	playPackage string
+	url         string
 }
 
 // listings is one listing for each store each app is on, in the apps' order.
@@ -40,7 +42,7 @@ func listings(apps []settings.App) []listing {
 			all = append(all, listing{app: a.Name, store: appStore, ascID: a.AppStoreID, url: "https://apps.apple.com/app/id" + a.AppStoreID})
 		}
 		if a.PlayPackage != "" {
-			all = append(all, listing{app: a.Name, store: googlePlay, url: "https://play.google.com/store/apps/details?id=" + a.PlayPackage})
+			all = append(all, listing{app: a.Name, store: googlePlay, playPackage: a.PlayPackage, url: "https://play.google.com/store/apps/details?id=" + a.PlayPackage})
 		}
 		if a.ItchURL != "" {
 			all = append(all, listing{app: a.Name, store: itchIO, url: a.ItchURL})

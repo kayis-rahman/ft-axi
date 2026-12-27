@@ -23,6 +23,7 @@ import (
 // The names of the sources a snapshot reads beside each listing's status.
 const (
 	sourceReviews   = "reviews"
+	sourceReleases  = "releases"
 	sourceFeedback  = "testflight feedback"
 	sourceCrashes   = "testflight crashes"
 	sourceAppReview = "app review"
@@ -75,7 +76,10 @@ type Listing struct {
 	Stale bool   `json:"stale,omitempty"`
 	// Turn is "reply owed" or "waiting on Apple" while App Review has open
 	// issues; it is also the end of Status.
-	Turn    string   `json:"turn,omitempty"`
+	Turn string `json:"turn,omitempty"`
+	// Pending names the Play releases that are not yet out, such as
+	// "production IN_REVIEW"; it is also the end of Status.
+	Pending string   `json:"pending,omitempty"`
 	Sources []Source `json:"sources,omitempty"`
 	// Versions is set for the App Store and Google Play only.
 	Versions *Versions `json:"versions,omitempty"`
@@ -121,6 +125,8 @@ func (s Snapshot) anyRead() bool {
 type Keeper struct {
 	Dir  string
 	Apps []settings.App
+	// Play is nil on a Mac with no Play key.
+	Play *PlayAccess
 	// Zone names each history file's day.
 	Zone *time.Location
 	Now  func() time.Time
@@ -206,7 +212,7 @@ func (k Keeper) Save(ctx context.Context) (Snapshot, error) {
 	for _, spec := range listings(k.Apps) {
 		jobs = append(jobs, job{spec: spec, old: before.listing(spec), want: func(string) bool { return true }})
 	}
-	results := readAll(ctx, jobs)
+	results := k.readAll(ctx, jobs, now)
 	snap := Snapshot{SavedAt: now.Format(time.RFC3339), Stores: make([]Listing, len(jobs))}
 	for i, j := range jobs {
 		snap.Stores[i], _ = merge(j, results[i], now, seen, false)
@@ -256,16 +262,19 @@ type job struct {
 }
 
 // result is what a job read. versions is nil when none were read. turn is set only
-// when App Review messages were read.
+// when App Review messages were read, and pending only when Play releases were.
 type result struct {
 	status   *StoreStatus
 	versions *Versions
 	sources  []Source
 	turn     string
+	pending  string
 }
 
 // readAll makes every job's reads at once, in the jobs' order.
-func readAll(ctx context.Context, jobs []job) []result {
+func (k Keeper) readAll(ctx context.Context, jobs []job, now time.Time) []result {
+	// Asked only when a Google Play source is read.
+	token := sync.OnceValue(func() playToken { return newPlayToken(ctx, k.Play.KeyFile, now) })
 	// Asked only when App Review messages are read.
 	session := sync.OnceValue(func() *webSession { return newWebSession(ctx) })
 	all := make([]result, len(jobs))
@@ -289,6 +298,13 @@ func readAll(ctx context.Context, jobs []job) []result {
 				r.sources, r.turn = appStoreSources(ctx, l.ascID, session, j.want)
 			case googlePlay:
 				r.versions = &Versions{State: statePending, Why: pendingPlay}
+				if k.Play == nil {
+					break
+				}
+				if r.status != nil && r.status.Status != statusUnread {
+					r.status.Detail = "public page and Play key"
+				}
+				r.sources, r.pending = playSources(ctx, *k.Play, l.playPackage, token, j.want)
 			case itchIO:
 				if j.want(sourceComments) {
 					r.sources = pageSources(ctx, l, status, sourceComments, l.url, itchComments)
@@ -316,7 +332,7 @@ type Read struct {
 func merge(j job, r result, now time.Time, seen map[string]string, retrying bool) (Listing, []Read) {
 	old, l := j.old, j.old
 	stamp := now.Format(time.RFC3339)
-	oldBase := strings.TrimSuffix(old.Status, ", "+old.Turn)
+	oldBase := strings.TrimSuffix(old.Status, ", "+old.suffix())
 	base := oldBase
 	var made []Read
 	if s := r.status; s != nil {
@@ -359,11 +375,12 @@ func merge(j job, r result, now time.Time, seen map[string]string, retrying bool
 	if retrying {
 		sources = slices.Clone(old.Sources)
 		// A page no longer public has nothing to read.
-		if r.status != nil && base == statusNotPublic && j.spec.ascID == "" {
+		// Play's releases and reviews are read with the key, public or not.
+		if r.status != nil && base == statusNotPublic && j.spec.ascID == "" && j.spec.playPackage == "" {
 			sources = nil
 		}
 	}
-	appReviewRead := false
+	appReviewRead, releasesRead := false, false
 	for n := range sources {
 		src := &sources[n]
 		if retrying {
@@ -378,6 +395,7 @@ func merge(j job, r result, now time.Time, seen map[string]string, retrying bool
 		if src.State == stateRead {
 			src.ReadAt = stamp
 			appReviewRead = appReviewRead || src.Source == sourceAppReview
+			releasesRead = releasesRead || src.Source == sourceReleases
 		} else {
 			src.ReadAt, src.Items = prior.ReadAt, slices.Clone(prior.Items)
 			src.Stale = prior.ReadAt != ""
@@ -402,21 +420,34 @@ func merge(j job, r result, now time.Time, seen map[string]string, retrying bool
 	}
 	l.Sources = sources
 
-	// Whose turn it is comes from the App Review messages. While they cannot be
-	// read, the last answer holds for as long as Apple's state is the same one.
+	// Whose turn it is comes from the App Review messages, and what is pending
+	// from the Play releases. While those cannot be read, the last answer holds
+	// for as long as the store's own status is the same one.
+	moved := base != oldBase || l.Detail != old.Detail
 	appReview, _ := l.source(sourceAppReview)
 	switch {
 	case appReviewRead:
 		l.Turn = r.turn
-	case appReview.State != stateRead && (base != oldBase || l.Detail != old.Detail):
+	case appReview.State != stateRead && moved:
 		l.Turn = ""
 	}
+	releases, _ := l.source(sourceReleases)
+	switch {
+	case releasesRead:
+		l.Pending = r.pending
+	case releases.State != stateRead && moved:
+		l.Pending = ""
+	}
 	l.Status = base
-	if l.Turn != "" && base != statusUnread {
-		l.Status += ", " + l.Turn
+	if s := l.suffix(); s != "" && base != statusUnread {
+		l.Status += ", " + s
 	}
 	return l, made
 }
+
+// suffix is what Status says beyond the store's own answer. An App Store listing
+// has only a Turn and a Google Play one only Pending.
+func (l Listing) suffix() string { return l.Turn + l.Pending }
 
 func (l Listing) source(name string) (Source, bool) {
 	for _, src := range l.Sources {
@@ -455,5 +486,16 @@ func NewKeeper(cfg *settings.Stores) (Keeper, error) {
 			return Keeper{}, fmt.Errorf("stores time_zone %q is not a zone such as Europe/London", cfg.TimeZone)
 		}
 	}
-	return Keeper{Dir: dir, Apps: cfg.Apps, Zone: zone, Now: time.Now}, nil
+	var play *PlayAccess
+	if file := cfg.PlayKeyFile; file != "" {
+		if rest, ok := strings.CutPrefix(file, "~/"); ok {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return Keeper{}, err
+			}
+			file = filepath.Join(home, rest)
+		}
+		play = &PlayAccess{KeyFile: file, Bucket: cfg.PlayReportsBucket}
+	}
+	return Keeper{Dir: dir, Apps: cfg.Apps, Play: play, Zone: zone, Now: time.Now}, nil
 }

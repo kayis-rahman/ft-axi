@@ -1,0 +1,11 @@
+{
+  "kind": "storage#objects",
+  "items": [
+    {
+      "name": "reviews/reviews_com.example.beta_202611.csv"
+    },
+    {
+      "name": "reviews/reviews_com.example.beta_202612.csv"
+    }
+  ]
+}

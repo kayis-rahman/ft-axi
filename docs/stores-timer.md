@@ -15,7 +15,7 @@
 | Store | Status | Also read |
 |---|---|---|
 | App Store | Apple's version state, by `asc` with its API key | customer reviews, TestFlight feedback and crashes (API key); the messages of the latest App Review submission (Apple web session) |
-| Google Play | public or not, from the public page | nothing: reviews and track states need a key |
+| Google Play | public or not, from the public page | with a [Play key](#google-play-with-a-key): release states and reviews; without one, nothing |
 | itch.io | public or not | comments on the first page of the game page, newest first |
 | TapTap | public or not | the reviews the public review page publishes |
 
@@ -38,6 +38,15 @@ Each App Store and Google Play listing also has `versions`. **Nightly** is the n
 - itch.io and TapTap have no `versions`.
 
 While App Review has open issues, the App Store status says whose turn it is: `reply owed` when the newest message of a thread is Apple's, `waiting on Apple` when it is yours, as in `REJECTED, reply owed`. Messages never read leave the status plain.
+
+## Google Play with a key
+
+With `play_key_file` and `play_reports_bucket` in the [settings file](settings.md), each Play listing has two more sources.
+
+- `releases`: each release on the production, open testing (`beta`), closed testing (`alpha`) and internal tracks with its review state, such as `IN_REVIEW`, `NOT_APPROVED` or `PUBLISHED`. A release that is neither published nor a draft is also named in the status, as in `not public, alpha IN_REVIEW`, and in the listing's `pending`. While the releases cannot be read, that stays for as long as the public page answers the same. An item is new again when its state changes. Custom testing tracks are not read: listing them would need an edit, which is a write.
+- `reviews`: the newest 200 reviews from the monthly reports in the account's Cloud Storage bucket, which Google writes 3 to 7 days late. They carry no reviewer name.
+
+The key is a Google Cloud service account invited in Play Console with only the account permission "View app information and download bulk reports (read-only)", which Play pairs with "View app quality information (read-only)". Its project needs the Google Play Android Developer API and Cloud Storage. Keep the JSON file mode 600 and outside every repository. The bucket is the name in Play Console's Download reports, under "Copy Cloud Storage URI": the part after `gs://`, up to the next `/`. Nothing is written to Play: every request after the token exchange is a `GET`.
 
 ## The snapshot
 
@@ -63,7 +72,7 @@ While App Review has open issues, the App Store status says whose turn it is: `r
 }
 ```
 
-- Sources are `reviews`, `testflight feedback`, `testflight crashes`, `app review`, `comments` and, for TapTap, `reviews`. A page that is not public has no source.
+- Sources are `reviews`, `testflight feedback`, `testflight crashes`, `app review`, `comments` and, for Google Play, `releases`; TapTap and Google Play also have `reviews`. An itch.io or TapTap page that is not public has no source.
 - A listing and each source have a `state`, `read` or `unread`; an unread one says `why`. A listing whose status could not be read keeps the `status`, `detail` and `read_at` of its last successful read, with `stale` true. A source keeps that read's items and `read_at` the same way. A status never read is `unread`, never `not public`.
 - While a retry is to come, `retry_at` is its time and `retried` counts those made.
 - An item is `new` in the read that first shows it. A retry leaves what it did not read as it was.

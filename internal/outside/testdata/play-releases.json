@@ -1,0 +1,14 @@
+{
+  "releases": [
+    {
+      "releaseName": "1.0.2",
+      "activeArtifacts": [
+        {
+          "versionCode": 12
+        }
+      ],
+      "releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_PUBLISHED",
+      "track": "alpha"
+    }
+  ]
+}

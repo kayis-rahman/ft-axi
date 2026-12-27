@@ -45,7 +45,8 @@ Exits 1 if any wait could not be read (its earlier reading is kept), 2 on a wron
 
 stores takes no list: the settings file's "stores" section names the apps (docs/settings.md). It
 reads the App Store with "asc review status" (the stored API key, with automatic web sign-in off)
-and Google Play, itch.io and TapTap from their public pages, with no sign-in or key. A row's status
+and Google Play, itch.io and TapTap from their public pages, with no sign-in or key. Only --save
+uses a Play key. A row's status
 is Apple's version state, "public", "not public", or "unread" with why in its detail. A public page
 shows nothing about review or testing tracks. --json prints
 {"stores":[{"app","store","status","detail","read_at","url"}]}, read_at in UTC.
@@ -57,7 +58,10 @@ show", only while "asc web auth status" says the cached Apple session is live; i
 and the comments of an itch.io page and reviews of a public TapTap page. It also reads each App
 Store app's nightly (the newest processed, unexpired iOS build in TestFlight) and production (the
 iOS version on sale) with "asc builds list" and "asc versions list" (the API key). Google Play
-versions are not read yet and are "pending", which is not unread. It saves all of it in
+versions are not read yet and are "pending", which is not unread. With "play_key_file" in the
+settings it also reads, for each app on Google Play, the releases of its production, open, closed
+and internal tracks and the reviews in the account's monthly reports ("play_reports_bucket"), which
+Google writes 3 to 7 days late. It only reads and posts no reply. It saves all of it in
 ~/Library/Application Support/fm-stores/: snapshot.json, one history/DAY.json a day and seen.json,
 readable by the owner only. An item is "new" in the first read that shows it. A listing status,
 its versions or a source that cannot be read has state "unread" and keeps what it last showed,

@@ -1,0 +1,3 @@
+Package Name,App Version Code,App Version Name,Reviewer Language,Device,Review Submit Date and Time,Review Submit Millis Since Epoch,Review Last Update Date and Time,Review Last Update Millis Since Epoch,Star Rating,Review Title,Review Text,Developer Reply Date and Time,Developer Reply Millis Since Epoch,Developer Reply Text,Review Link
+com.example.beta,,,en,a15,2026-11-01T10:00:00Z,1793527200000,2026-11-01T10:00:00Z,1793527200000,4,,,,,,
+com.example.beta,11,1.0.1,en,b0q,2026-11-03T10:00:00Z,1793700000000,2026-11-03T10:00:00Z,1793700000000,1,,It crashes.,2026-11-04T09:00:00Z,1793782800000,Thank you. A fix is coming.,http://play.google.com/console/developers/1/app/2/user-feedback/review-details?reviewId=review-a&corpus=PUBLIC_REVIEWS
