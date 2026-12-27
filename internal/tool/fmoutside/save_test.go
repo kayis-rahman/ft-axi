@@ -68,6 +68,8 @@ func withSources(t *testing.T) (fixture, *web) {
 	f.write("asc_reviews_list.stdout", captured(t, "asc-reviews.json"))
 	f.write("asc_testflight_feedback_list.stdout", captured(t, "asc-testflight-feedback.json"))
 	f.write("asc_testflight_crashes_list.stdout", captured(t, "asc-testflight-crashes.json"))
+	f.write("asc_builds_list.stdout", captured(t, "asc-builds-nightly.json"))
+	f.write("asc_versions_list.stdout", captured(t, "asc-versions.json"))
 	w.status[tapGamma], w.status[tapReviewsGamma] = 200, 200
 	w.body[itchBeta] = captured(t, "itch-comments.html")
 	w.body[tapReviewsGamma] = captured(t, "taptap-reviews.html")
@@ -279,7 +281,7 @@ func TestSaveRunsOnlyReadingCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reading := []string{"asc review status ", "asc reviews list ", "asc testflight feedback list ", "asc testflight crashes list ", "asc web auth status ", "asc web review show "}
+	reading := []string{"asc review status ", "asc reviews list ", "asc testflight feedback list ", "asc testflight crashes list ", "asc web auth status ", "asc web review show ", "asc builds list ", "asc versions list "}
 	for _, call := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
 		if !slices.ContainsFunc(reading, func(p string) bool { return strings.HasPrefix(call, p) }) {
 			t.Errorf("ran %q", call)

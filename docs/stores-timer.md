@@ -21,6 +21,22 @@
 
 The App Review messages use only the Apple web session `asc` has cached, asked about first with `asc web auth status`. Every `asc` command runs with `ASC_WEB_NO_AUTO_LOGIN=1`, so nothing ever signs in. When the session has ended, the messages last read stay, marked `stale` with the time they were read, until the account's owner runs `asc web auth login`. Whose turn it was stays in the status for as long as Apple's version and submission are unchanged.
 
+## Versions
+
+Each App Store and Google Play listing also has `versions`. **Nightly** is the newest build sent to testers, and **production** the version released to the public.
+
+```json
+"versions": {"state": "read", "read_at": "2026-01-01T07:00:00Z",
+  "nightly": {"version": "1.1", "build": "42", "date": "2025-12-31T22:00:00-08:00"},
+  "production": {"version": "1.0", "build": "40"}}
+```
+
+- On the App Store, nightly is the newest processed, unexpired iOS build in TestFlight, and `date` is its upload time. Production is the iOS version on sale. Both are read by `asc` with its API key.
+- With `state` `read`, a missing `nightly` or `production` means the store holds none.
+- With `state` `unread`, `why` says what failed, and the last reading stays, with `stale` true and `read_at` its time. It is [retried](#retries) like a source.
+- Google Play versions are not read yet: `state` is `pending`, which does not count as a failed read.
+- itch.io and TapTap have no `versions`.
+
 While App Review has open issues, the App Store status says whose turn it is: `reply owed` when the newest message of a thread is Apple's, `waiting on Apple` when it is yours, as in `REJECTED, reply owed`. Messages never read leave the status plain.
 
 ## The snapshot
@@ -55,7 +71,7 @@ While App Review has open issues, the App Store status says whose turn it is: `r
 
 ## Retries
 
-A listing status or source that could not be read is read again 5, 30 and 120 minutes after it failed, each on its own, and nothing else is. After the third retry it waits for the next full read, the next day's or a Refresh, which starts the three again. The times are kept in the snapshot, so they also follow a Refresh that failed, and they run before 7:00 too. When no listing's status at all could be read, the whole read is made again at every tick instead (see [rules](#rules)). A retry that comes due while the Mac sleeps runs when it wakes, and the one after it keeps its distance from that.
+A listing status, its versions or a source that could not be read is read again 5, 30 and 120 minutes after it failed, each on its own, and nothing else is. After the third retry it waits for the next full read, the next day's or a Refresh, which starts the three again. The times are kept in the snapshot, so they also follow a Refresh that failed, and they run before 7:00 too. When no listing's status at all could be read, the whole read is made again at every tick instead (see [rules](#rules)). A retry that comes due while the Mac sleeps runs when it wakes, and the one after it keeps its distance from that.
 
 ## Rules
 

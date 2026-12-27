@@ -56,8 +56,8 @@ and crashes (the API key) and the messages of its latest App Review submission (
 show", only while "asc web auth status" says the cached Apple session is live; it never signs in),
 and the comments of an itch.io page and reviews of a public TapTap page. It saves all of it in
 ~/Library/Application Support/fm-stores/: snapshot.json, one history/DAY.json a day and seen.json,
-readable by the owner only. An item is "new" in the first read that shows it. A listing status or
-source that cannot be read has state "unread" and keeps what it last showed, marked stale. No
+readable by the owner only. An item is "new" in the first read that shows it. A listing status,
+its versions or a source that cannot be read has state "unread" and keeps what it last showed, marked stale. No
 tester email address is kept. With --json it prints the snapshot. It exits 1 if anything is unread;
 the snapshot is saved all the same. "ft-axi timer stores" runs it daily and reads again after 5, 30
 and 120 minutes what failed, here or in its own read.
@@ -148,11 +148,15 @@ func saveStores(asJSON bool, out io.Writer) int {
 		return 0
 	}
 	var d toon.Doc
-	var stores, sources [][]any
+	var stores, sources, versions [][]any
 	for _, l := range snap.Stores {
 		detail, _ := axi.Truncate(l.Detail, 300)
 		why, _ := axi.Truncate(l.Why, 300)
 		stores = append(stores, []any{l.App, l.Store, l.Status, detail, l.State, why})
+		if v := l.Versions; v != nil {
+			why, _ := axi.Truncate(v.Why, 300)
+			versions = append(versions, []any{l.App, l.Store, v.State, v.Nightly.String(), v.Production.String(), why})
+		}
 		for _, s := range l.Sources {
 			fresh := 0
 			for _, it := range s.Items {
@@ -166,6 +170,7 @@ func saveStores(asJSON bool, out io.Writer) int {
 	}
 	d.Field("saved", axi.Tilde(keeper.Path()))
 	d.Table("stores", "none", []string{"app", "store", "status", "detail", "state", "why"}, stores)
+	d.Table("versions", "none", []string{"app", "store", "state", "nightly", "production", "why"}, versions)
 	d.Table("sources", "none", []string{"app", "store", "source", "state", "items", "new", "why"}, sources)
 	if _, err := io.WriteString(out, d.String()); err != nil {
 		return axi.Fail(out, err)

@@ -1,0 +1,39 @@
+{
+  "data": [
+    {
+      "type": "builds",
+      "id": "build-1",
+      "attributes": {
+        "expired": false,
+        "processingState": "VALID",
+        "uploadedDate": "2026-12-27T05:58:42-08:00",
+        "version": "91"
+      },
+      "relationships": {
+        "preReleaseVersion": {
+          "data": {
+            "type": "preReleaseVersions",
+            "id": "prerelease-1"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "preReleaseVersions",
+      "id": "prerelease-1",
+      "attributes": {
+        "version": "1.0.0",
+        "platform": "IOS"
+      }
+    }
+  ],
+  "meta": {
+    "paging": {
+      "total": 70,
+      "nextCursor": "AQ",
+      "limit": 1
+    }
+  }
+}
