@@ -1,6 +1,6 @@
 // Package fmoutside is fm-outside, which checks the things you wait on from others and
-// prints only what changed since its last run, and reads your apps' status on each store. It
-// reads only.
+// prints only what changed since its last run, and reads what each store says about your
+// apps. It reads only.
 package fmoutside
 
 import (
@@ -29,8 +29,11 @@ var Spec = axi.Tool{
 			},
 			Examples: []string{"{} check --list waits.json"}},
 		{Name: "stores", Summary: "read each app in the settings file on each store it is on, and say when each was read",
-			Flags:    []axi.Flag{{Name: "json", Def: false, Help: "print JSON, for a panel or another program"}},
-			Examples: []string{"{} stores", "{} stores --json"}},
+			Flags: []axi.Flag{
+				{Name: "json", Def: false, Help: "print JSON, for a panel or another program"},
+				{Name: "save", Def: false, Help: "also read reviews, tester feedback, App Review messages and comments, and save the snapshot"},
+			},
+			Examples: []string{"{} stores", "{} stores --json", "{} stores --save"}},
 	},
 	Notes: `The list is {"waits":[
   {"name":"App review","kind":"asc-review","app":"APP_ID","version":"1.0"},
@@ -47,6 +50,16 @@ is Apple's version state, "public", "not public", or "unread" with why in its de
 shows nothing about review or testing tracks. --json prints
 {"stores":[{"app","store","status","detail","read_at","url"}]}, read_at in UTC.
 It exits 1 if any row is unread; every row is still printed, and --json adds no other text.
+
+stores --save also reads, for each app on the App Store, its customer reviews, TestFlight feedback
+and crashes (the API key) and the messages of its latest App Review submission ("asc web review
+show", only while "asc web auth status" says the cached Apple session is live; it never signs in),
+and the comments of an itch.io page and reviews of a public TapTap page. It saves all of it in
+~/Library/Application Support/fm-stores/: snapshot.json, one history/DAY.json a day and seen.json,
+readable by the owner only. An item is "new" in the first snapshot that shows it. An unread source
+keeps what it last showed, marked stale. No tester email address is kept. With --json it prints
+the snapshot. It exits 1 if anything is unread; the snapshot is saved all the same.
+"ft-axi timer stores" runs it daily.
 `,
 }
 
@@ -61,6 +74,9 @@ func command(args []string, out io.Writer) int {
 		return code
 	}
 	if call.Command.Name == "stores" {
+		if call.Bool("save") {
+			return saveStores(call.Bool("json"), out)
+		}
 		return stores(call.Bool("json"), out)
 	}
 	list, state := call.String("list"), call.String("state")
@@ -113,6 +129,67 @@ func stores(asJSON bool, out io.Writer) int {
 		return axi.Fail(out, unread)
 	}
 	return 0
+}
+
+func saveStores(asJSON bool, out io.Writer) int {
+	snap, keeper, err := save()
+	if err != nil {
+		return axi.Fail(out, err)
+	}
+	if asJSON {
+		if err := json.NewEncoder(out).Encode(snap); err != nil {
+			return axi.Fail(out, err)
+		}
+		// The unread sources say why, and more text would not parse.
+		if snap.Unread() > 0 {
+			return 1
+		}
+		return 0
+	}
+	var d toon.Doc
+	var stores, sources [][]any
+	for _, l := range snap.Stores {
+		detail, _ := axi.Truncate(l.Detail, 300)
+		stores = append(stores, []any{l.App, l.Store, l.Status, detail})
+		for _, s := range l.Sources {
+			fresh := 0
+			for _, it := range s.Items {
+				if it.New {
+					fresh++
+				}
+			}
+			why, _ := axi.Truncate(s.Why, 300)
+			sources = append(sources, []any{l.App, l.Store, s.Source, s.State, len(s.Items), fresh, why})
+		}
+	}
+	d.Field("saved", axi.Tilde(keeper.Path()))
+	d.Table("stores", "none", []string{"app", "store", "status", "detail"}, stores)
+	d.Table("sources", "none", []string{"app", "store", "source", "state", "items", "new", "why"}, sources)
+	if _, err := io.WriteString(out, d.String()); err != nil {
+		return axi.Fail(out, err)
+	}
+	if n := snap.Unread(); n > 0 {
+		return axi.Fail(out, fmt.Errorf("%d reads failed", n))
+	}
+	return 0
+}
+
+func save() (outside.Snapshot, outside.Keeper, error) {
+	cfg, err := settings.LoadStores()
+	if err != nil {
+		return outside.Snapshot{}, outside.Keeper{}, err
+	}
+	keeper, err := outside.NewKeeper(cfg)
+	if err != nil {
+		return outside.Snapshot{}, keeper, err
+	}
+	unlock, err := keeper.Lock(true)
+	if err != nil {
+		return outside.Snapshot{}, keeper, err
+	}
+	defer unlock()
+	snap, err := keeper.Save(context.Background())
+	return snap, keeper, err
 }
 
 // render is empty for an unchanged check under the old name, which scheduled

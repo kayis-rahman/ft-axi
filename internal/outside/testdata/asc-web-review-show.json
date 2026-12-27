@@ -1,0 +1,117 @@
+{
+  "appId": "1000000001",
+  "selection": "latest-unresolved",
+  "submission": {
+    "id": "submission-1",
+    "state": "UNRESOLVED_ISSUES",
+    "submittedDate": "2026-12-22T15:45:55.365Z",
+    "platform": "IOS",
+    "appStoreVersionForReview": {
+      "id": "version-1",
+      "version": "1.0",
+      "platform": "IOS"
+    },
+    "submittedByActor": {
+      "id": "actor-1",
+      "type": "actors",
+      "actorType": "API_KEY"
+    },
+    "lastUpdatedByActor": {
+      "id": "actor-1",
+      "type": "actors",
+      "actorType": "APPLE"
+    },
+    "createdByActor": {
+      "id": "actor-1",
+      "type": "actors",
+      "actorType": "API_KEY"
+    }
+  },
+  "submissionItems": [
+    {
+      "id": "item-1",
+      "type": "reviewSubmissionItems",
+      "state": "REJECTED",
+      "related": [
+        {
+          "relationship": "appStoreVersion",
+          "type": "appStoreVersions",
+          "id": "version-1",
+          "label": "1.0"
+        }
+      ]
+    }
+  ],
+  "threads": [
+    {
+      "thread": {
+        "id": "thread-1",
+        "threadType": "REJECTION_REVIEW_SUBMISSION",
+        "createdDate": "2026-12-23T01:54:14.526Z",
+        "lastMessageResponseDate": "2026-12-24T15:48:00.862Z",
+        "canDeveloperAddNote": true,
+        "reviewSubmissionId": "submission-1"
+      },
+      "messages": [
+        {
+          "id": "message-1",
+          "createdDate": "2026-12-24T15:48:00.862Z",
+          "messageBody": "<p>Thank you. Our answers follow.</p>",
+          "messageBodyPlain": "Thank you. Our answers follow.",
+          "fromActor": {
+            "id": "actor-1",
+            "type": "actors",
+            "actorType": "USER"
+          },
+          "rejectionIds": []
+        },
+        {
+          "id": "message-2",
+          "createdDate": "2026-12-23T02:05:19.344Z",
+          "messageBody": "<p>Thank you. Our answers follow.</p>",
+          "messageBodyPlain": "Thank you. Our answers follow.",
+          "fromActor": {
+            "id": "actor-2",
+            "type": "actors",
+            "actorType": "USER"
+          },
+          "rejectionIds": []
+        },
+        {
+          "id": "message-3",
+          "createdDate": "2026-12-23T01:54:14.526Z",
+          "messageBody": "<p>Additional information is required for review of this submission to proceed.</p>",
+          "messageBodyPlain": "Additional information is required for review of this submission to proceed.",
+          "fromActor": {
+            "id": "actor-3",
+            "type": "actors",
+            "actorType": "APPLE"
+          },
+          "rejectionIds": [
+            "rejection-1"
+          ]
+        }
+      ],
+      "rejections": [
+        {
+          "id": "rejection-1",
+          "reasons": [
+            {
+              "reasonSection": "2.1",
+              "reasonDescription": "Performance: App Completeness",
+              "reasonCode": "2.1.0"
+            }
+          ],
+          "related": [
+            {
+              "relationship": "appStoreVersion",
+              "type": "appStoreVersions",
+              "id": "version-1",
+              "label": "1.0"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

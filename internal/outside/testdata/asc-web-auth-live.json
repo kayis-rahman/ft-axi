@@ -1,0 +1,10 @@
+{
+  "authenticated": true,
+  "passwordStored": true,
+  "source": "cache",
+  "appleId": "owner@example.com",
+  "teamId": "EXAMPLE123",
+  "providerId": "EXAMPLE123",
+  "publicProviderId": "EXAMPLE123",
+  "developerTeamId": "EXAMPLE123"
+}

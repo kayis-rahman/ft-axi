@@ -1,8 +1,8 @@
 // Package outside reads things you wait on from others (App Store
 // reviews, scheduled GitHub workflow runs) and reports what differs from the
-// last reading, and reads each app's status on each store. It runs only `asc
-// review status` and `gh run list` and gets public store pages, so it can never
-// send or submit anything.
+// last reading, and reads each app's status on each store and what was said
+// about it. It runs only reading commands of asc and gh and gets public store
+// pages, so it can never send or submit anything.
 package outside
 
 import (
@@ -163,8 +163,9 @@ func Check(ctx context.Context, waits []Wait, statePath string, tell func(Report
 	return nil
 }
 
-func save(path string, state map[string]reading) error {
-	raw, err := json.MarshalIndent(state, "", "  ")
+// save writes v as JSON in a file only its owner reads.
+func save(path string, v any) error {
+	raw, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}

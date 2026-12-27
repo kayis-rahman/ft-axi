@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,8 +39,25 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(signIn, "ASC_WEB_NO_AUTO_LOGIN="+os.Getenv("ASC_WEB_NO_AUTO_LOGIN"))
 		signIn.Close()
 	}
-	// A file named for the app, the word after --app, answers for that app alone.
+	// The words before the first flag, and the word after --app, name a file
+	// that answers for that command, or for that command and app.
 	answer := func(stream string) ([]byte, error) {
+		var words []string
+		for _, a := range os.Args[1:] {
+			if strings.HasPrefix(a, "-") {
+				break
+			}
+			words = append(words, a)
+		}
+		command := name + "_" + strings.Join(words, "_")
+		if i := slices.Index(os.Args, "--app"); i > 0 {
+			if own, err := os.ReadFile(filepath.Join(dir, command+"_"+os.Args[i+1]+"."+stream)); err == nil {
+				return own, nil
+			}
+		}
+		if own, err := os.ReadFile(filepath.Join(dir, command+"."+stream)); err == nil {
+			return own, nil
+		}
 		if len(os.Args) > 4 {
 			if own, err := os.ReadFile(filepath.Join(dir, name+"-"+os.Args[4]+"."+stream)); err == nil {
 				return own, nil
