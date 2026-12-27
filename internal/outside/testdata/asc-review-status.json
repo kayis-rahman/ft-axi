@@ -1,0 +1,24 @@
+{
+  "appId": "1000000001",
+  "version": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "version": "1.0",
+    "platform": "IOS",
+    "state": "REJECTED",
+    "createdDate": "2026-09-26T12:58:07-07:00"
+  },
+  "reviewDetailConfigured": true,
+  "reviewDetailId": "00000000-0000-0000-0000-000000000002",
+  "latestSubmission": {
+    "id": "00000000-0000-0000-0000-000000000003",
+    "state": "UNRESOLVED_ISSUES",
+    "platform": "IOS",
+    "submittedDate": "2026-12-20T21:47:22.917Z"
+  },
+  "reviewState": "UNRESOLVED_ISSUES",
+  "nextAction": "Run `asc review doctor --app \"1000000001\"` to inspect the blocking issues.",
+  "blockers": [
+    "App Store version is in blocking state REJECTED",
+    "Latest review submission has unresolved issues"
+  ]
+}

@@ -1,0 +1,78 @@
+# ft-axi: notes for agents
+
+If `fleet/AGENTS.md` exists in this checkout, read it before you start: it holds the owner's own rules.
+
+Go-only tools that help coding agents share one Mac and run model jobs on a rented Google Colab GPU. Never add shell or Python here.
+
+What differs between owners is in `~/.config/ft-axi/settings.json` (`docs/settings.md`). The program carries no accounts, drives, schedules or models: never add one to the code or its tests.
+
+Build: `go build -o bin/ ./cmd/... && bin/ft-axi link` then `go test ./...`. All twelve tools are one program, `ft-axi` (`cmd/ft-axi`, code in `internal/tool/`): `bin/ft-axi <area> <action>`, or the old name below, which `link` makes a link to it (`bin/ft-axi --help` lists the areas).
+
+Install: `go run ./cmd/ft-axi install` in a kept checkout builds `~/.local/bin/ft-axi`, signs it with one certificate and links the old names to it (`docs/install.md`). **Only `ft-axi install` writes that file**: never build or copy to it or to an old name beside it. In a checkout installed from, update with `install`, not the build-and-link line above, which points `bin`'s names back at an unsigned build. `install --create-certificate` writes to the login keychain, so ask the Mac's owner first; `ft-axi permit` raises a macOS prompt, so run it only with them at the screen.
+
+Every tool follows the AXI rules (github.com/kunchenguid/axi): results and errors are TOON on stdout, exit 0 is done, 1 failed, 2 a wrong command line with nothing done, and `--help` works on each action. A tool run with nothing shows what this Mac holds for it, except `fm-guard`, the hook; `install` and `permit` are actions, so run bare they act. `skills/ft-axi/SKILL.md` is generated: after changing a command or its summary run `bin/ft-axi skill > skills/ft-axi/SKILL.md`, or `go test` fails.
+
+- `bin/fm-colab-gpu`: 3D mesh and texture (TRELLIS.2), video (Wan 2.2), music (ACE-Step), sfx (Stable Audio), and a chat with the settings file's model (`chat --web <port>` serves it to your phone over Tailscale, never a public link); `up --api 8474` starts the localhost API; `chat --api <port>` serves an OpenAI-compatible API on localhost for coding agents. `--help` lists options; `docs/colab-gpu.md` has setup, licences and the runtime lifecycle.
+- `bin/fm-testlab-timer`: starts one repository's device test workflow a day at 10:23 UTC (`docs/testlab-timer.md`). `plan`, `tick --dry-run` and `plist` are free; `dispatch` and a live `tick` spend that day's free Test Lab quota, so ask first.
+- `bin/fm-sim`: keeps at most one iOS simulator booted on the Mac, whatever the device, and stops one run's shutdown from ending another's tests. Run anything that uses any simulator, a temporary iPad included, as `bin/fm-sim run --device <name or udid> -- <command>` (the device defaults to the iPhone 18 Pro). It waits in line while any other run holds the lease; the line serves the run that has waited longest, and a run started with `--urgent` goes before every run that is not urgent. It shuts down other booted iOS simulators that no run holds or tests on, and shuts its own down afterwards if the run booted it. Use one device per run and never nest runs for two devices. Use `bin/fm-sim shutdown` in place of `xcrun simctl shutdown`. `status` changes nothing. Put `fm-sim run` outside `infinitary-load-axi`, never inside it.
+- `bin/fm-nightly-timer`: starts the settings file's GitHub workflows at 4:00 (`docs/nightly-timer.md`). `plan`, `tick --dry-run` and `plist` are free; a live `tick` starts real builds and uploads, so ask first.
+- `bin/fm-sheet -out sheet.png picture...` (or `-video clip.mp4 -at 0,2.5,1:05`, which needs `ffmpeg`): writes one labelled contact sheet that costs one picture read, drops near-identical frames and prints each tile's full-size path. Open that file when a tile is too small to judge; `--help` lists the rules. It costs nothing and spends no compute units.
+- `bin/fm-line-free list`: prints JSON of what holds memory on this Mac: finished tasks' kept programs, kept stops, each heavy-run line run and each program of 256 MiB or more with its resident memory and why it is kept. It reads only; it closes and signals nothing, takes no options, and reads no environment.
+- `bin/fm-stats tokens` prints spend by task and model, the first mate's cost by wake kind, pictures read and reports per task; `bin/fm-stats review --project KEY` prints a project's merged work, waits, rework and spend. `--days` (default 7), `--until` and `--top` set the window and list length. It reads only, through the Infinitary app's `infinitary-task-axi sql` (so run it in a task's shell) and this Mac's session logs, and prints no message or log content.
+- `fm-guard`: a `PreToolUse` hook for `Bash` calls that refuses any single `sleep` of 2 minutes or more, and any `asc` call that could sign in to Apple unasked. Where the settings file sets `guard.refuse_python`, it also refuses Python that would be kept; a throwaway Python script is still allowed: code passed inline with `-c` or on stdin, or a script whose resolved path is outside every git repository, such as one in the task's temporary folder or `BuildCache`. Python kept in a project is refused: a script inside a git repository (resolved from the hook's `cwd`, any leading `cd` in the same call, and symlinks), a module run with `-m`, or a `.py` file run from inside a repository. A directory or path the guard cannot read, such as one holding a shell variable, and anything else it cannot read - a line that does not parse, a program named only at run time, a heredoc or `ssh` command - is let through. A background call (`run_in_background`) may sleep, so a retry loop can run there; kept Python is still refused. Pi and Antigravity crews send no such field, so their long sleeps are all refused. It does not add up repeated short sleeps. Every `asc` call must carry `ASC_WEB_NO_AUTO_LOGIN=1` (as `ASC_WEB_NO_AUTO_LOGIN=1 asc …`, or exported earlier in the same call), which keeps `asc` on its cached web session instead of signing in again with the saved password. `asc web auth login` and `asc cloudkit console login` sign in even with it set, so they are refused outright: ask the account's owner, who runs them in their own terminal. Only the command line is read, so `asc` started by a program, a script or `ssh` is not seen. Install it on the search path with `ft-axi install` (`--unsigned` on a Mac with no timers or work drive; `docs/install.md`) on every computer that runs crewmates, since a computer without it lets every call run with no sign, and use the hook command `fm-guard 2>/dev/null || true`, never a path to the program. In the Infinitary app this goes under Settings, General, Hooks (Add a hook, before a call, matcher `Bash`): crews do not load Claude Code's own settings, and the Hooks setting will not run a file over 1 MiB named by path. A person turns it on; ask before adding it to any user-wide settings.
+- `bin/fm-stop-folder <folder>`: ends what still runs from a task's `BuildCache/<task>` folder and deletes nothing; `-n` only lists. Register it as a stop when you make such a folder (`docs/stop-folder.md`).
+- `bin/fm-cache` (`ft-axi cache`): keeps the shared build caches at one location each and under their size caps (`docs/cache.md`), on a Mac or a Linux computer such as a Raspberry Pi. An hourly launchd or systemd timer runs `trim`; `status` reads sizes, `trim --dry-run` says what would go, and `install` loads the timer. Every cache a tool creates is listed in `internal/cachetrim/catalog.go`, and on Linux in `linux.go`.
+- `bin/fm-outside check --list <file>`: reads each listed App Store review (`asc review status`) and scheduled GitHub workflow (`gh run list`) and prints only what changed since its last check, so an unchanged one prints nothing (`ft-axi outside check` says `0 changes` instead). It reads only and costs nothing. `--help` shows the list format; it keeps its readings beside the list. `check` does not read Google Play. `fm-outside stores [--json]` takes no list and prints the status of each app in the settings file on each store it is on, with when it was read: the App Store through `asc` with its API key and web sign-in off, and Google Play, itch.io and TapTap only as public or not public, with no sign-in or Play key.
+
+Rules:
+- **Shared cache rule (strict):** every regenerable shared cache has one location that every shell, runner and task uses, and a size cap. Where the settings file names extra drives, a cache stays on one of them, and the shell's startup file and the default links must name the same folder. Every cache is registered in `internal/cachetrim/catalog.go`, or for a Linux computer in `linux.go`, and bounded by the hourly `bin/fm-cache` timer (`docs/cache.md`). A new tool that brings its own cache adds it to the catalog and `docs/cache.md` in the same change. The timer never deletes an entry written in the last hour, and clears a whole cache only under a `clear-when-idle` catalog rule while that cache's tools are not running. Never call `go clean -cache` as the standing trim. `fm-stop-folder` refuses `BuildCache/home`.
+- `fm-colab-gpu` jobs run side by side, one runtime each, and a refused job waits and asks again by itself; do not queue them behind one another or wait on a lock file (`docs/colab-gpu.md`).
+- Every job and `sweep` needs `--owner <your task key>` (or `FM_COLAB_OWNER`). It never uses or stops another owner's runtime; `sweep --all` stops every owner's, so use it only after a crash.
+- Free checks: `fm-colab-gpu usage` (compute units, read only) and `fm-colab-gpu sweep --owner <key>` (stops only that owner's `fmgpu-*` runtimes). Run `sweep` after any crash.
+- mesh, texture, video, music, sfx and chat rent a GPU and spend compute units. Run one only with the owner's fresh consent.
+- The `colab` CLI keeps its own sign-in. Never read, print or copy it. `sfx` also needs a Hugging Face token (`hf auth login`); never print it.
+
+## Brave profiles
+
+`bin/fm-brave-profile` starts Brave on one kept profile under `~/.local/share/fm-browser-profiles` with its own debugging port, or reuses the one already running, and records which task opened each tab. The settings file names the profiles, their ports, window labels and colours, and the drive for their caches. It costs nothing and spends no compute units.
+
+**Each Mac that runs Brave for a task must let Brave run in the background.** In System Settings, open General > Login Items & Extensions and switch on Brave Browser under App Background Activity. With it off, macOS loginwindow quits a headless Brave about 30 seconds after it starts: a CDP client loses its session (`CDP session detached`), or a kept-profile Brave started with `start` is simply gone. Switch it on, then start the profile again.
+
+**Open your tabs through it, and never start a profile by hand** (no `open -a`, no Brave command line of your own): only `start` puts the cache on the named drive and uses the listed port.
+
+Use it with your task key as `--owner`:
+1. `bin/fm-brave-profile start work` prints `profile`, `state` (`started` or `reused`) and `url`. It is headless by default; add `--headed` for a window.
+2. Attach your CDP client to `bin/fm-brave-profile url work`, never to a port you remember: a Brave already running may answer on another one. Agents drive the tab with agent-browser, below; a script uses `chromium.connectOverCDP(url)` in playwright. The profile's sign-ins are already in it.
+3. `bin/fm-brave-profile tab open work <page> --owner <key>` opens a background tab and prints its id (the CDP target id); drive that tab. If your driver made the tab itself, record it with `tab add work <id> --owner <key>`.
+4. `tab close <id> --owner <key>` when the step is done. `tab keep <id> --owner <key>` leaves a tab open for a person. `tab list --owner <key>` shows yours.
+5. Your first tab registers `tab close-all --owner <key>` with `infinitary-stops-axi`, so what is left closes when the task ends. If it prints a warning with that command instead, run it yourself before you finish.
+6. `bin/fm-brave-profile status` shows which profiles are up, and on which port.
+
+A script outside a task passes `--pid` with its own process id and closes its tabs itself; once that process is gone, the next `tab` command closes what it left unkept.
+
+The keeper closes only listed tabs and the popups they opened, never a profile's last tab (it opens a blank one first) and never a browser. It does not stop a raw driver from using another task's tab, and a tab opened around it is never closed by it. The list is `~/.local/state/fm-brave-profile/tabs.json`; change it only through the command.
+
+### Drive your tab with agent-browser
+
+Use it on the kept profiles instead of `chrome-devtools-axi`: it returns much less text. This note is enough; do not load its `--help` or skills (about 10k and 6k tokens). Install 0.45.1 once per computer, no administrator needed: `npm install -g --prefix ~/.local agent-browser@0.45.1`. Never run `upgrade` or `install`.
+
+Name the session after your task key, which also lets `close-all` stop its background helper:
+
+```
+id=$(bin/fm-brave-profile tab open work <page> --owner <key>)
+agent-browser --session <key> --cdp "$(bin/fm-brave-profile url work)" --idle-timeout 30m tab "$id"
+agent-browser --session <key> --pin-tab get title   # now a closed tab is an error, not a jump to another tab
+```
+
+Then, each with `--session <key>`: `open <url>`, `snapshot -i`, `click @e2`, `fill @e3 "text"`, `press Enter`, `wait --text "Saved"`, `get url`, `get text <selector>`, `screenshot "<absolute path>.png"`, `dialog accept|dismiss` (alerts are accepted on their own).
+
+- Always give `screenshot` an absolute path in your task's own evidence or temporary folder, in quotes, never a bare or relative file name. A relative name is saved in the folder the session's helper started in, even after a `cd`, so a session started here leaves an untracked picture that can stop this folder being brought up to date.
+- Keep the order above: `--pin-tab` on the first command opens a stray blank tab, and without it a closed tab moves you to someone else's.
+- On `attach_required` (the helper exited when idle), run the `--cdp` line again. On `tab_gone`, open a new tab with the keeper.
+- Never run `tab new`, `tab <another id>`, `close --all`, or anything with `--profile` or `--auto-connect`.
+
+Cache: with `browser.cache_dir` set, a profile this tool launches keeps its Cache and Code Cache under it, and the launch deletes the profile's internal copies. With the drive missing it warns and caches inside the profile. Start profiles with this tool: a Brave started by hand needs the same `--disk-cache-dir`, and a symlinked Cache folder makes Brave cache nothing.
+
+Rules: the port listens on 127.0.0.1 only. Never read, copy or print a profile's cookies, passwords or tokens, and never sign out. Several tasks may share one running profile; touch only your own tabs, and leave Brave running (never `pkill` it; it is shared). If `start` says the profile is open with no answering debugging port, or that its port is taken by a Brave that does not hold the profile, a Brave you did not start is in the way: report it, do not kill it. This never touches Brave's own default profile or Safari.
+
+`bin/fm-brave-profile label [profile]` writes each profile's name and colour into its Preferences and Local State (nothing else; cookies and sign-ins stay). It skips a profile that is open in Brave, because Brave rewrites those files on exit; `start` also applies the label before launching a closed profile. Brave resets a custom avatar icon on exit, so the avatar silhouette just takes the profile colour.

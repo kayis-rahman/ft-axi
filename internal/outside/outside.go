@@ -1,0 +1,306 @@
+// Package outside reads things you wait on from others (App Store
+// reviews, scheduled GitHub workflow runs) and reports what differs from the
+// last reading, and reads each app's status on each store. It runs only `asc
+// review status` and `gh run list` and gets public store pages, so it can never
+// send or submit anything.
+package outside
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	kindReview   = "asc-review"
+	kindSchedule = "gh-schedule"
+
+	// runLimit covers more than a day of a half-hourly schedule, so a daily
+	// check still sees a failure that later runs followed.
+	runLimit = "100"
+
+	commandTimeout = 2 * time.Minute
+)
+
+// Wait is one entry of the list.
+type Wait struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+
+	// App and Version are for asc-review. Without Version, asc picks one.
+	App     string `json:"app,omitempty"`
+	Version string `json:"version,omitempty"`
+
+	// Repo (owner/name) and Workflow (file or name) are for gh-schedule.
+	Repo     string `json:"repo,omitempty"`
+	Workflow string `json:"workflow,omitempty"`
+}
+
+// key identifies what is read, not what it is called, so renaming an entry
+// does not announce it again.
+func (w Wait) key() string {
+	return strings.Join([]string{w.Kind, w.App, w.Version, w.Repo, w.Workflow}, "|")
+}
+
+// ReadList reads and validates the list of waits.
+func ReadList(path string) ([]Wait, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Waits []Wait `json:"waits"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	// A misspelled field would otherwise widen the reading without a word.
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&list); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if len(list.Waits) == 0 {
+		return nil, fmt.Errorf("%s: no waits", path)
+	}
+	seen := map[string]bool{}
+	for i, w := range list.Waits {
+		switch {
+		case w.Name == "":
+			err = errors.New("needs a name")
+		case w.Kind == kindReview && (w.App == "" || w.Repo != "" || w.Workflow != ""):
+			err = errors.New("asc-review takes app and an optional version")
+		case w.Kind == kindSchedule && (w.Repo == "" || w.Workflow == "" || w.App != "" || w.Version != ""):
+			err = errors.New("gh-schedule takes repo and workflow")
+		case w.Kind != kindReview && w.Kind != kindSchedule:
+			err = fmt.Errorf("unknown kind %q", w.Kind)
+		case seen[w.key()]:
+			err = errors.New("reads the same thing as an earlier entry")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: wait %d %q: %w", path, i+1, w.Name, err)
+		}
+		seen[w.key()] = true
+	}
+	return list.Waits, nil
+}
+
+// reading is what one wait showed, and what the state file keeps of it.
+type reading struct {
+	Summary string `json:"summary"`
+	// Failed lists the scheduled runs, among those read, that did not succeed.
+	Failed []failure `json:"failed,omitempty"`
+}
+
+type failure struct {
+	ID      string `json:"id"`
+	Summary string `json:"summary"`
+}
+
+// Check reads every wait, hands tell what changed since the state file was
+// written, and saves the new readings there. A wait that cannot be read is in
+// the report and keeps its earlier reading. When tell fails nothing is saved,
+// so the next check says it again.
+func Check(ctx context.Context, waits []Wait, statePath string, tell func(Report) error) error {
+	before := map[string]reading{}
+	raw, err := os.ReadFile(statePath)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return err
+	default:
+		if err := json.Unmarshal(raw, &before); err != nil {
+			return fmt.Errorf("state file %s: %w", statePath, err)
+		}
+	}
+
+	after := map[string]reading{}
+	report := Report{Waits: len(waits)}
+	for _, w := range waits {
+		old, known := before[w.key()]
+		now, err := read(ctx, w)
+		if err != nil {
+			report.Unread = append(report.Unread, Unread{Name: w.Name, Why: err.Error()})
+			if known {
+				after[w.key()] = old
+			}
+			continue
+		}
+		after[w.key()] = now
+		switch {
+		case !known:
+			report.Changes = append(report.Changes, Change{Name: w.Name, Now: now.Summary})
+		case now.Summary != old.Summary:
+			report.Changes = append(report.Changes, Change{Name: w.Name, Now: now.Summary, Was: old.Summary})
+		}
+		// The first reading of a wait reports where it stands, not its history.
+		if known {
+			for _, f := range now.Failed {
+				had := slices.ContainsFunc(old.Failed, func(o failure) bool { return o.ID == f.ID })
+				// The latest run is already in the change above.
+				if !had && !strings.Contains(now.Summary, f.Summary) {
+					report.Changes = append(report.Changes, Change{Name: w.Name, Now: f.Summary})
+				}
+			}
+		}
+	}
+
+	if err := tell(report); err != nil {
+		return err
+	}
+	if err := save(statePath, after); err != nil {
+		return err
+	}
+	if n := len(report.Unread); n > 0 {
+		return fmt.Errorf("%d of %d waits not read", n, len(waits))
+	}
+	return nil
+}
+
+func save(path string, state map[string]reading) error {
+	raw, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(raw)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func read(ctx context.Context, w Wait) (reading, error) {
+	if w.Kind == kindReview {
+		return readReview(ctx, w)
+	}
+	return readSchedule(ctx, w)
+}
+
+func run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	// Without this asc signs in to Apple again with the saved password when its
+	// web session has ended.
+	cmd.Env = append(os.Environ(), "ASC_WEB_NO_AUTO_LOGIN=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if first, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n"); first != "" {
+			return nil, fmt.Errorf("%s: %s", name, first)
+		}
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return out, nil
+}
+
+// review is what `asc review status` says of one app.
+type review struct {
+	AppID   string `json:"appId"`
+	Version *struct {
+		Version string `json:"version"`
+		State   string `json:"state"`
+	} `json:"version"`
+	Submission *struct {
+		State     string `json:"state"`
+		Submitted string `json:"submittedDate"`
+	} `json:"latestSubmission"`
+}
+
+func (r review) submission() string {
+	sub := r.Submission
+	if sub == nil {
+		return "no submission"
+	}
+	s := "submission " + sub.State
+	if sub.Submitted != "" {
+		s += " submitted " + sub.Submitted
+	}
+	return s
+}
+
+// reviewStatus reads with asc's stored API key. An empty version lets asc pick.
+func reviewStatus(ctx context.Context, app, version string) (review, error) {
+	args := []string{"review", "status", "--app", app, "--output", "json"}
+	if version != "" {
+		args = append(args, "--version", version)
+	}
+	raw, err := run(ctx, "asc", args...)
+	if err != nil {
+		return review{}, err
+	}
+	var r review
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return review{}, fmt.Errorf("asc output: %w", err)
+	}
+	// Another shape would read as "no version, no submission".
+	if r.AppID == "" {
+		return review{}, errors.New("asc output has no appId")
+	}
+	return r, nil
+}
+
+func readReview(ctx context.Context, w Wait) (reading, error) {
+	r, err := reviewStatus(ctx, w.App, w.Version)
+	if err != nil {
+		return reading{}, err
+	}
+	sum := "no version"
+	if v := r.Version; v != nil {
+		sum = fmt.Sprintf("version %s %s", v.Version, v.State)
+	}
+	return reading{Summary: sum + ", " + r.submission()}, nil
+}
+
+func readSchedule(ctx context.Context, w Wait) (reading, error) {
+	raw, err := run(ctx, "gh", "run", "list", "--repo", w.Repo, "--workflow", w.Workflow,
+		"--event", "schedule", "--limit", runLimit,
+		"--json", "databaseId,status,conclusion,createdAt,attempt")
+	if err != nil {
+		return reading{}, err
+	}
+	var runs []struct {
+		ID         int64  `json:"databaseId"`
+		Status     string `json:"status"`
+		Conclusion string `json:"conclusion"`
+		Created    string `json:"createdAt"`
+		Attempt    int    `json:"attempt"`
+	}
+	if err := json.Unmarshal(raw, &runs); err != nil {
+		return reading{}, fmt.Errorf("gh output: %w", err)
+	}
+	r := reading{Summary: "no scheduled run"}
+	for i, x := range runs {
+		result := x.Status
+		if x.Status == "completed" {
+			result = x.Conclusion
+		}
+		sum := fmt.Sprintf("scheduled run %d %s, created %s", x.ID, result, x.Created)
+		if x.Attempt > 1 {
+			sum += fmt.Sprintf(", attempt %d", x.Attempt)
+		}
+		// gh lists the newest run first.
+		if i == 0 {
+			r.Summary = sum
+		}
+		if x.Status == "completed" && !slices.Contains([]string{"success", "skipped", "neutral"}, x.Conclusion) {
+			r.Failed = append(r.Failed, failure{ID: fmt.Sprintf("%d/%d", x.ID, x.Attempt), Summary: sum})
+		}
+	}
+	return r, nil
+}

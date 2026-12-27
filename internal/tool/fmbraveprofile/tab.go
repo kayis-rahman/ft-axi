@@ -1,0 +1,123 @@
+package fmbraveprofile
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+
+	"github.com/kayis-rahman/ft-axi/internal/axi"
+	"github.com/kayis-rahman/ft-axi/internal/braveprofile"
+	"github.com/kayis-rahman/ft-axi/internal/invocation"
+	"github.com/kayis-rahman/ft-axi/internal/toon"
+)
+
+const stopsTool = "infinitary-stops-axi"
+
+// shellQuote quotes for the shell that runs a task-close stop.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+func closeAllCommand(owner string) (string, error) {
+	exe, words, err := invocation.Command()
+	if err != nil {
+		return "", err
+	}
+	command := shellQuote(exe)
+	for _, word := range words {
+		command += " " + word
+	}
+	return command + " tab close-all --owner " + shellQuote(owner), nil
+}
+
+func registerStop(ctx context.Context, owner string) error {
+	cmd, err := closeAllCommand(owner)
+	if err != nil {
+		return fmt.Errorf("task-close stop not registered: %w", err)
+	}
+	out, err := exec.CommandContext(ctx, stopsTool, "add", "--label", "close browser tabs of "+owner, cmd).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("task-close stop not registered (%v %s); close the tabs yourself with: %s", err, strings.TrimSpace(string(out)), cmd)
+	}
+	return nil
+}
+
+// tab runs one tab verb.
+func tab(ctx context.Context, call *axi.Call, out, warn io.Writer) error {
+	owner := call.String("owner")
+	verb := strings.TrimPrefix(call.Command.Name, "tab ")
+	if owner == "" {
+		return axi.Usagef("--owner is required for `%s tab %s`", Spec.Name(), verb).With("pass your task key: --owner <key>")
+	}
+	pos := call.Args
+	k := &braveprofile.Keeper{
+		Register: registerStop,
+		Warn:     func(s string) { fmt.Fprintln(warn, "warning:", s) },
+	}
+	n := braveprofile.NewTab{Owner: owner}
+	if verb == "open" || verb == "add" {
+		n.Keep, n.PID, n.Profile = call.Bool("keep"), call.Int("pid"), pos[0]
+		if err := known(n.Profile); err != nil {
+			return err
+		}
+	}
+	var d toon.Doc
+	switch verb {
+	case "open":
+		url := "about:blank"
+		if len(pos) == 2 {
+			url = pos[1]
+		}
+		id, err := k.Open(ctx, n, url)
+		if err != nil {
+			return err
+		}
+		// The bare id: scripts capture it.
+		fmt.Fprintln(out, id)
+		return nil
+	case "add":
+		if err := k.Add(ctx, n, pos[1]); err != nil {
+			return err
+		}
+		d.Field("tab", pos[1]+" listed for "+owner)
+	case "keep":
+		if err := k.Keep(ctx, owner, pos[0]); err != nil {
+			return err
+		}
+		d.Field("tab", pos[0]+" kept")
+	case "close":
+		if err := k.Close(ctx, owner, pos[0]); err != nil {
+			return err
+		}
+		d.Field("tab", pos[0]+" closed")
+	case "list":
+		tabs, err := k.List(ctx, owner)
+		if err != nil {
+			return err
+		}
+		var rows [][]any
+		for _, t := range tabs {
+			mark := "closes"
+			if t.Keep {
+				mark = "kept"
+			}
+			rows = append(rows, []any{t.ID, t.Profile, mark})
+		}
+		d.Field("count", len(rows))
+		d.Table("tabs", "0 tabs listed for owner "+owner, []string{"id", "profile", "mark"}, rows)
+		if len(rows) > 0 {
+			d.List("help", "Run `"+Spec.Name()+" tab close <id> --owner "+owner+"` when a step is done")
+		}
+	case "close-all":
+		// A helper that will not close must not leave the tabs open.
+		driver := closeDriver(ctx, owner)
+		closed, err := k.CloseAll(ctx, owner)
+		if err := errors.Join(driver, err); err != nil {
+			return err
+		}
+		d.Field("tabs", fmt.Sprintf("closed %d of %s", closed, owner))
+	}
+	fmt.Fprint(out, d.String())
+	return nil
+}

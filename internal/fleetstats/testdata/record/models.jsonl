@@ -1,0 +1,13 @@
+{"model":"claude-sonnet-5-6","tokens":2611366242,"cost":681.9786527,"fm_rows":888,"fm_tokens":397362103,"fm_cost":71.6391662}
+{"model":"claude-opus-5-6","tokens":108381551,"cost":72.05462979999999,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"claude-haiku-5-5","tokens":11604400,"cost":2.68262326,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"claude-sonnet-5","tokens":2501809,"cost":2.414248600000001,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"gpt-6-luna","tokens":74764765,"cost":1.2503025700000001,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"deepseek/deepseek-v4.1-flash","tokens":22532995,"cost":0.48359146799999997,"fm_rows":107,"fm_tokens":22532995,"fm_cost":0.48359146799999997}
+{"model":"example/model","tokens":1728743,"cost":0.070017402,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"claude-sonnet-5-5","tokens":3604803,"cost":null,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"gemini-4-carbon","tokens":9806818,"cost":null,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"gpt-6.1-terra","tokens":0,"cost":null,"fm_rows":7,"fm_tokens":0,"fm_cost":0}
+{"model":"recursive/flint-v1.1:free","tokens":1777290,"cost":null,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"reflection/beam-contributor:free","tokens":26310566,"cost":null,"fm_rows":0,"fm_tokens":0,"fm_cost":0}
+{"model":"z-ai/glm-5.3-flash","tokens":13098767,"cost":null,"fm_rows":80,"fm_tokens":13098767,"fm_cost":null}

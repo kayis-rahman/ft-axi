@@ -1,0 +1,3 @@
+{"model":"claude-sonnet-5-6","tasks":12,"tokens":116272453,"cost":28.694742}
+{"model":"claude-haiku-5-5","tasks":2,"tokens":219378,"cost":0.1673226}
+{"model":"example/model","tasks":13,"tokens":77611,"cost":0.0030818760000000003}

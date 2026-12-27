@@ -1,0 +1,333 @@
+// Package settings reads the file that holds what differs from one owner's Mac
+// to another's: browser profiles, drive names, timer schedules, the chat model,
+// the apps whose store status is read and the guard's optional rules. The
+// program carries no values of its own for any of them. docs/settings.md
+// describes the file.
+package settings
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Settings is the whole file. A section that is absent is nil.
+type Settings struct {
+	Browser *Browser `json:"browser,omitempty"`
+	Cache   *Cache   `json:"cache,omitempty"`
+	Nightly *Nightly `json:"nightly,omitempty"`
+	Testlab *Testlab `json:"testlab,omitempty"`
+	Chat    *Chat    `json:"chat,omitempty"`
+	Stores  *Stores  `json:"stores,omitempty"`
+	Guard   Guard    `json:"guard"`
+}
+
+// Browser lists the kept Brave profiles.
+type Browser struct {
+	// CacheDir is a folder on a drive that may be unmounted, where profiles
+	// keep their caches. "" leaves each cache inside its profile.
+	CacheDir string             `json:"cache_dir,omitempty"`
+	Profiles map[string]Profile `json:"profiles"`
+}
+
+// Profile is one kept sign-in profile.
+type Profile struct {
+	Port int `json:"port"`
+	// Label, Colour (#RRGGBB) and ColourName set how the window presents
+	// itself; with no Label the profile is left as it is.
+	Label      string `json:"label,omitempty"`
+	Colour     string `json:"colour,omitempty"`
+	ColourName string `json:"colour_name,omitempty"`
+}
+
+// RGB is Colour as 0xRRGGBB.
+func (p Profile) RGB() (uint32, error) {
+	hex, ok := strings.CutPrefix(p.Colour, "#")
+	n, err := strconv.ParseUint(hex, 16, 32)
+	if !ok || len(hex) != 6 || err != nil {
+		return 0, fmt.Errorf("colour %q is not #RRGGBB", p.Colour)
+	}
+	return uint32(n), nil
+}
+
+// Cache names the extra drives that hold shared caches. An empty section means
+// the standard per-user folders.
+type Cache struct {
+	// WorkDrive holds cache/, offload/ and tmp/ folders.
+	WorkDrive string `json:"work_drive,omitempty"`
+	// ToolsDrive holds offload/ and BuildCache/home/ folders.
+	ToolsDrive string `json:"tools_drive,omitempty"`
+}
+
+// Nightly is the workflows to start each night.
+type Nightly struct {
+	GitHubOwner string `json:"github_owner"`
+	TimeZone    string `json:"time_zone"`
+	// Jobs is in start order.
+	Jobs []Job `json:"jobs"`
+}
+
+// Job is one workflow to start each night.
+type Job struct {
+	Repo     string `json:"repo"`
+	Workflow string `json:"workflow"`
+	// After names the workflow of the same repo to let finish first.
+	After string `json:"after,omitempty"`
+}
+
+// Testlab is the daily Test Lab rotation.
+type Testlab struct {
+	GitHubOwner string `json:"github_owner"`
+	// Rotation names the repo whose turn each weekday is, keyed "sunday" to
+	// "saturday".
+	Rotation map[string]string `json:"rotation"`
+}
+
+// Chat is the model `colab chat` serves.
+type Chat struct {
+	// Model is the name the local API lists.
+	Model string `json:"model"`
+	// Builds are the model files to serve, by the GPU's memory.
+	Builds []Build `json:"builds"`
+	// ServerArgs are extra llama-server arguments.
+	ServerArgs []string `json:"server_args,omitempty"`
+	// LoadedMiB is graphics memory the smallest build fills; less means the
+	// model is not on the GPU.
+	LoadedMiB int `json:"loaded_mib"`
+	// APIOwner owns the runtimes of a server `colab up` starts.
+	APIOwner string `json:"api_owner,omitempty"`
+}
+
+// Build serves a GPU with at least MinGPUMiB of memory.
+type Build struct {
+	MinGPUMiB int `json:"min_gpu_mib"`
+	Context   int `json:"context"`
+	// Files are the model's download addresses, a split model's first part first.
+	Files []string `json:"files"`
+}
+
+// Stores names the apps `outside stores` reads.
+type Stores struct {
+	// Apps is in the order they are listed.
+	Apps []App `json:"apps"`
+}
+
+// App is one app and where it is listed. A store it is not on is left out.
+type App struct {
+	Name string `json:"name"`
+	// AppStoreID is the app's number in App Store Connect.
+	AppStoreID  string `json:"app_store_id,omitempty"`
+	PlayPackage string `json:"play_package,omitempty"`
+	// ItchURL is the game page's whole address.
+	ItchURL string `json:"itch_url,omitempty"`
+	// TapTapID is the number in the game's taptap.io address.
+	TapTapID string `json:"taptap_id,omitempty"`
+}
+
+// Guard holds the guard's optional rules.
+type Guard struct {
+	RefusePython bool `json:"refuse_python,omitempty"`
+}
+
+// Path is where the settings file lives.
+func Path() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "ft-axi", "settings.json"), nil
+}
+
+// Parse reads a settings file's content. An unknown key is an error: a misspelt
+// one would otherwise turn a timer or a rule off in silence.
+func Parse(data []byte) (Settings, error) {
+	var s Settings
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&s); err != nil {
+		return Settings{}, err
+	}
+	return s, nil
+}
+
+// Load reads this Mac's settings file. A missing file is an error that wraps
+// fs.ErrNotExist.
+func Load() (Settings, error) {
+	path, err := Path()
+	if err != nil {
+		return Settings{}, err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Settings{}, fmt.Errorf("no settings file at %s (docs/settings.md): %w", path, fs.ErrNotExist)
+	}
+	if err != nil {
+		return Settings{}, err
+	}
+	s, err := Parse(data)
+	if err != nil {
+		return Settings{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return s, nil
+}
+
+func missing(section string) error {
+	path, _ := Path()
+	return fmt.Errorf("no %q section in %s (docs/settings.md)", section, path)
+}
+
+// LoadBrowser returns the browser section.
+func LoadBrowser() (*Browser, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	if s.Browser == nil || len(s.Browser.Profiles) == 0 {
+		return nil, missing("browser")
+	}
+	// Two profiles sharing a port would attach to each other's Brave, and two
+	// sharing a label or colour could not be told apart on screen.
+	ports, labels, colours := map[int]bool{}, map[string]bool{}, map[uint32]bool{}
+	for name, p := range s.Browser.Profiles {
+		if p.Port < 1 || p.Port > 65535 {
+			return nil, fmt.Errorf("browser profile %q needs a port", name)
+		}
+		if ports[p.Port] {
+			return nil, fmt.Errorf("browser profile %q repeats another's port %d", name, p.Port)
+		}
+		ports[p.Port] = true
+		if p.Label == "" {
+			continue
+		}
+		colour, err := p.RGB()
+		if err != nil {
+			return nil, fmt.Errorf("browser profile %q: %w", name, err)
+		}
+		if labels[p.Label] || colours[colour] {
+			return nil, fmt.Errorf("browser profile %q repeats another's label or colour", name)
+		}
+		labels[p.Label], colours[colour] = true, true
+	}
+	return s.Browser, nil
+}
+
+// LoadCache returns the cache section.
+func LoadCache() (*Cache, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	if s.Cache == nil {
+		return nil, missing("cache")
+	}
+	return s.Cache, nil
+}
+
+// LoadNightly returns the nightly section.
+func LoadNightly() (*Nightly, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	n := s.Nightly
+	if n == nil || len(n.Jobs) == 0 {
+		return nil, missing("nightly")
+	}
+	if n.GitHubOwner == "" {
+		return nil, errors.New("nightly needs github_owner")
+	}
+	// "" would load as UTC.
+	if _, err := time.LoadLocation(n.TimeZone); err != nil || n.TimeZone == "" {
+		return nil, fmt.Errorf("nightly time_zone %q is not a zone such as Europe/London", n.TimeZone)
+	}
+	for _, j := range n.Jobs {
+		if j.Repo == "" || j.Workflow == "" {
+			return nil, errors.New("every nightly job needs a repo and a workflow")
+		}
+	}
+	return n, nil
+}
+
+// Weekdays are the rotation's keys, Sunday first.
+var Weekdays = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
+
+// LoadTestlab returns the testlab section.
+func LoadTestlab() (*Testlab, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	t := s.Testlab
+	if t == nil {
+		return nil, missing("testlab")
+	}
+	if t.GitHubOwner == "" {
+		return nil, errors.New("testlab needs github_owner")
+	}
+	for _, day := range Weekdays {
+		if t.Rotation[day] == "" {
+			return nil, fmt.Errorf("testlab rotation names no repo for %s", day)
+		}
+	}
+	for day := range t.Rotation {
+		if !slices.Contains(Weekdays, day) {
+			return nil, fmt.Errorf("testlab rotation has %q, which is not a weekday", day)
+		}
+	}
+	return t, nil
+}
+
+// LoadStores returns the stores section.
+func LoadStores() (*Stores, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	if s.Stores == nil || len(s.Stores.Apps) == 0 {
+		return nil, missing("stores")
+	}
+	for _, a := range s.Stores.Apps {
+		if a.Name == "" || a == (App{Name: a.Name}) {
+			return nil, errors.New("every stores app needs a name and at least one store")
+		}
+	}
+	return s.Stores, nil
+}
+
+// LoadChat returns the chat section.
+func LoadChat() (*Chat, error) {
+	s, err := Load()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("no chat model is set: %w", err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	c := s.Chat
+	if c == nil {
+		return nil, fmt.Errorf("no chat model is set: %w", missing("chat"))
+	}
+	if c.Model == "" || c.LoadedMiB < 1 || len(c.Builds) == 0 {
+		return nil, errors.New("chat needs model, loaded_mib and builds")
+	}
+	smallest := c.Builds[0].MinGPUMiB
+	for _, b := range c.Builds {
+		if b.Context < 1 || len(b.Files) == 0 {
+			return nil, errors.New("every chat build needs a context and files")
+		}
+		smallest = min(smallest, b.MinGPUMiB)
+	}
+	// Without one, a small GPU would be rented and then have nothing to serve.
+	if smallest != 0 {
+		return nil, errors.New("one chat build needs min_gpu_mib 0")
+	}
+	return c, nil
+}

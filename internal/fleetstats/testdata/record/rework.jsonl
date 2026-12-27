@@ -1,0 +1,6 @@
+{"key":"DEMO-1","findings":0,"red_checks":0,"failures":0,"limit_stops":0,"interrupts":0}
+{"key":"DEMO-10","findings":0,"red_checks":0,"failures":1,"limit_stops":0,"interrupts":0}
+{"key":"DEMO-4","findings":0,"red_checks":0,"failures":1,"limit_stops":0,"interrupts":2}
+{"key":"DEMO-2","findings":0,"red_checks":0,"failures":0,"limit_stops":0,"interrupts":1}
+{"key":"DEMO-3","findings":1,"red_checks":0,"failures":0,"limit_stops":0,"interrupts":0}
+{"key":"DEMO-11","findings":0,"red_checks":0,"failures":0,"limit_stops":0,"interrupts":0}

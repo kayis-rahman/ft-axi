@@ -1,0 +1,65 @@
+# Settings
+
+`~/.config/ft-axi/settings.json` holds what differs from one owner's Mac to another's. There is one file per Mac. An unknown key is an error, so a misspelt one never turns something off in silence.
+
+`ft-axi install` never changes a file that is there. When there is none and the checkout holds `fleet/settings.json`, install copies that one.
+
+```json
+{
+  "browser": {
+    "cache_dir": "/Volumes/Extra/offload",
+    "profiles": {
+      "work": {"port": 9301, "label": "Work", "colour": "#1A73E8", "colour_name": "blue"}
+    }
+  },
+  "cache": {"work_drive": "/Volumes/Work", "tools_drive": "/Volumes/Extra"},
+  "nightly": {
+    "github_owner": "example",
+    "time_zone": "Europe/London",
+    "jobs": [
+      {"repo": "app", "workflow": "ci.yml"},
+      {"repo": "app", "workflow": "ui-tests.yml", "after": "ci.yml"}
+    ]
+  },
+  "testlab": {
+    "github_owner": "example",
+    "rotation": {
+      "sunday": "app", "monday": "app", "tuesday": "other", "wednesday": "app",
+      "thursday": "other", "friday": "app", "saturday": "other"
+    }
+  },
+  "chat": {
+    "model": "my-model",
+    "loaded_mib": 10000,
+    "server_args": ["--temp", "1.0"],
+    "api_owner": "chat-api",
+    "builds": [
+      {"min_gpu_mib": 20000, "context": 65536, "files": ["https://example.com/large.gguf"]},
+      {"min_gpu_mib": 0, "context": 16384, "files": ["https://example.com/small.gguf"]}
+    ]
+  },
+  "stores": {
+    "apps": [
+      {"name": "My Game", "app_store_id": "1000000001", "play_package": "com.example.game", "itch_url": "https://example.itch.io/game", "taptap_id": "1000000001"}
+    ]
+  },
+  "guard": {"refuse_python": false}
+}
+```
+
+| Section | Used by | Without it |
+|---|---|---|
+| `browser` | `ft-axi browser`, `ft-axi permit` | the browser tool stops with an error |
+| `cache` | `ft-axi cache` | the cache tool and its timer stop with an error; `{}` means the standard folders |
+| `nightly` | `ft-axi timer nightly` | the timer stops with an error |
+| `testlab` | `ft-axi timer testlab` | the timer stops with an error |
+| `chat` | `ft-axi colab chat` and `up` | they stop with an error before anything is rented |
+| `stores` | `ft-axi outside stores` | it stops with an error; `outside check` does not need it |
+| `guard` | `ft-axi guard` | the Python rule is off |
+
+- `browser`: each profile needs its own `port`. With a `label` it also needs a `colour`, and no two profiles share either. `cache_dir` is a folder for profile caches on another drive; while it is missing, profiles cache inside themselves.
+- `cache`: `work_drive` holds `cache/`, `offload/` and `tmp/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out.
+- `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00.
+- `testlab`: all seven days are required.
+- `chat`: `files` are one build's downloads, a split model's first part first. The build with the highest `min_gpu_mib` the GPU reaches is used; one build must have `0`. `loaded_mib` is graphics memory the smallest build fills, used to tell that the model is on the GPU.
+- `stores`: apps are listed in this order. Each needs a `name` and at least one of `app_store_id` (read with `asc` and its stored API key), `play_package`, `itch_url` and `taptap_id` (read from the public page).

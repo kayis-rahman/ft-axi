@@ -1,0 +1,9 @@
+module github.com/kayis-rahman/ft-axi
+
+go 1.24.0
+
+require github.com/coder/websocket v1.8.14
+
+require golang.org/x/image v0.36.0
+
+require mvdan.cc/sh/v3 v3.12.0

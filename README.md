@@ -1,0 +1,46 @@
+# ft-axi
+
+Command-line tools that help coding agents share one Mac, in Go, built into one program. Results and errors are [TOON](https://github.com/toon-format/toon) on stdout, following the [AXI](https://github.com/kunchenguid/axi) principles.
+
+| Area | What it does |
+|---|---|
+| `ft-axi sim` | keeps at most one iOS simulator booted and shares it between runs |
+| `ft-axi browser` | starts Brave on a kept sign-in profile and closes each task's tabs when it ends |
+| `ft-axi colab` | 3D, video, music and sound jobs, and a chat with your own model, on a rented Google Colab GPU |
+| `ft-axi cache` | keeps shared build caches under size caps, on an hourly timer, on a Mac or Linux |
+| `ft-axi memory` | lists what holds memory and why |
+| `ft-axi stop-folder` | ends what still runs from a build folder |
+| `ft-axi sheet` | puts pictures, or a video's frames, on one contact sheet |
+| `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store |
+| `ft-axi stats` | token and review figures for agent tasks |
+| `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
+| `ft-axi timer testlab` | starts one repository's device test workflow a day |
+| `ft-axi guard` | a tool-call hook that refuses long sleeps and commands that would sign in unasked |
+
+`ft-axi <area> --help` lists an area's actions, and `skills/ft-axi/SKILL.md` lists them all for an agent.
+
+## Install
+
+macOS, with Go 1.24 or later. Only `ft-axi cache` also runs on Linux ([docs/cache.md](docs/cache.md#on-linux)).
+
+```sh
+git clone https://github.com/kayis-rahman/ft-axi
+cd ft-axi
+go run ./cmd/ft-axi install --unsigned
+```
+
+This builds the program into `~/.local/bin`. [docs/install.md](docs/install.md) explains the signed install, which keeps macOS permissions across updates.
+
+## Settings
+
+The program carries no accounts, drives, schedules or models of its own. What differs from one owner to another is in `~/.config/ft-axi/settings.json`; [docs/settings.md](docs/settings.md) shows it. A timer, the browser tool and the chat stop with an error when their section is missing.
+
+## Before you use it
+
+- `colab` rents Google Colab GPUs and spends compute units. It needs the official `colab` CLI, signed in. Google's [Colab FAQ](https://research.google.com/colaboratory/faq.html) restricts some uses, including running mainly through a web page without a paid compute-unit balance; `chat --web` is such a page.
+- `stats` and parts of `memory` read the data of the Infinitary desktop app and are of little use without it.
+- This is one person's working tool, shared as is. There are no releases, builds to download or promises of support.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Jobs download their models and tools at run time under their own licences; [docs/colab-gpu.md](docs/colab-gpu.md) lists them.

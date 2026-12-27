@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat</title>
+<style>
+:root { color-scheme: light dark; --line: #8884; --mine: #0a66d61f; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.45 -apple-system, system-ui, sans-serif; display: flex; flex-direction: column; height: 100dvh; }
+header { display: flex; gap: 10px; align-items: center; padding: max(10px, env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--line); }
+header div { flex: 1; min-width: 0; }
+header b { display: block; }
+header small { display: block; opacity: .65; font-size: 13px; }
+button { font: inherit; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: inherit; }
+button:disabled { opacity: .4; }
+main { flex: 1; overflow-y: auto; padding: 14px; }
+.m { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }
+.user { background: var(--mine); border-radius: 14px; padding: 8px 12px; margin-left: 40px; }
+.note { opacity: .65; font-size: 13px; text-align: center; }
+form { display: flex; gap: 8px; align-items: flex-end; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+textarea { flex: 1; font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: inherit; resize: none; max-height: 30dvh; }
+[hidden] { display: none; }
+</style>
+<header>
+  <div><b id="status">Connecting</b><small id="detail"></small></div>
+  <button id="start" hidden>Start</button>
+  <button id="stop" hidden>Stop</button>
+</header>
+<main id="log"></main>
+<form id="form">
+  <textarea id="q" rows="1" placeholder="Ask a question" aria-label="Question"></textarea>
+  <button id="send" disabled>Send</button>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+let shown = "", state = "";
+
+function clock(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+function draw(s) {
+  state = s.state;
+  $("status").textContent = {
+    stopped: "Stopped, nothing is being spent",
+    waiting: "Waiting for a GPU",
+    requesting: "Requesting a GPU",
+    starting: "Loading the model, about 5 minutes",
+    ready: "Ready",
+    answering: "Answering",
+  }[s.state];
+  const used = s.used.toFixed(2) + " of " + s.max.toFixed(2) + " units used";
+  $("detail").textContent = [
+    s.rate ? s.gpu + " at " + s.rate + " units an hour" : "",
+    used,
+    s.state === "ready" ? "closes in " + clock(s.idleLeft) : "",
+  ].filter(Boolean).join(" · ");
+  $("start").hidden = s.state !== "stopped";
+  $("stop").hidden = s.state === "stopped";
+  $("send").disabled = s.state !== "ready";
+
+  const all = s.messages.concat(s.note ? [{role: "note", content: s.note}] : []);
+  const next = JSON.stringify(all);
+  if (next === shown) return;
+  shown = next;
+  const log = $("log");
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  log.replaceChildren(...all.map(m => {
+    const p = document.createElement("p");
+    p.className = "m " + m.role;
+    p.textContent = m.content;
+    return p;
+  }));
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+async function call(path, body) {
+  const opts = body === undefined ? {} : {method: "POST", headers: {"X-Fm-Chat": "1"}, body};
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error(await r.text());
+  draw(await r.json());
+}
+
+async function poll() {
+  try { await call("state"); }
+  catch { $("status").textContent = "Cannot reach the chat page's computer"; $("send").disabled = true; }
+  setTimeout(poll, state === "answering" ? 700 : 2000);
+}
+
+$("start").onclick = () => call("start", "");
+$("stop").onclick = () => call("stop", "");
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  if (!q || state !== "ready") return;
+  $("send").disabled = true;
+  try { await call("ask", q); $("q").value = ""; }
+  catch (err) { $("detail").textContent = err.message; }
+};
+$("q").oninput = () => { $("q").style.height = "auto"; $("q").style.height = $("q").scrollHeight + 2 + "px"; };
+poll();
+</script>
+</html>
