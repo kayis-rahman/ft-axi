@@ -41,8 +41,11 @@ var Spec = axi.Tool{
 			Examples: []string{"{} status", "{} status --full"}},
 	},
 	Notes: `The lease covers every device: run anything on any simulator through {} run.
-The device defaults to "iPhone 18 Pro". Put {} run outside infinitary-load-axi,
-never inside it, so two runs cannot wait on each other.
+The device defaults to "iPhone 18 Pro". Put infinitary-load-axi run outside:
+  infinitary-load-axi run ... -- {} run -- <command>
+so the lease is taken only once the heavy run has started. Outside such a run,
+{} run refuses infinitary-load-axi run in its command, so two runs never wait
+on each other.
 `,
 }
 
@@ -51,13 +54,23 @@ func lease(urgent bool, log io.Writer) (simlease.Lease, error) {
 	if err != nil {
 		return simlease.Lease{}, err
 	}
+	self, err := os.Executable()
+	if err == nil {
+		// The stand-in links to the program itself, never to a link of it.
+		self, err = filepath.EvalSymlinks(self)
+	}
+	if err != nil {
+		return simlease.Lease{}, err
+	}
 	return simlease.Lease{
-		Sys:    simlease.Mac{},
-		Dir:    filepath.Join(home, "Library", "Caches", "fm-sim"),
-		Held:   os.Getenv(simlease.HeldEnv),
-		Urgent: urgent,
-		Log:    log,
-		Poll:   5 * time.Second,
+		Admitted: os.Getenv(simlease.HoldEnv) != "",
+		Self:     self,
+		Sys:      simlease.Mac{},
+		Dir:      filepath.Join(home, "Library", "Caches", "fm-sim"),
+		Held:     os.Getenv(simlease.HeldEnv),
+		Urgent:   urgent,
+		Log:      log,
+		Poll:     5 * time.Second,
 	}, nil
 }
 
@@ -144,6 +157,18 @@ func run(ctx context.Context, call *axi.Call, out io.Writer) error {
 	}
 	fmt.Fprint(out, d.String())
 	return nil
+}
+
+// StandIn runs this program under the line program's name, which fm-sim run
+// puts on its command's PATH.
+func StandIn(args []string) {
+	self, err := os.Executable()
+	if err == nil {
+		err = simlease.StandIn(self, args)
+	}
+	if err != nil {
+		fail(err)
+	}
 }
 
 // fail exits with the run command's own status, so a failed test still reads as one.
