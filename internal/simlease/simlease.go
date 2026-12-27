@@ -128,11 +128,14 @@ func (Mac) Commands(ctx context.Context) ([]string, error) {
 
 type Lease struct {
 	Sys    System
-	Dir    string        // lock files; every run on the Mac must use the same one
-	Held   string        // udid an outer fm-sim already leases for this process
-	Urgent bool          // goes ahead of every run in line that is not urgent
-	Log    io.Writer     // what was waited for, shut down or left booted
-	Poll   time.Duration // how often to look again at the line and the device
+	Dir    string // lock files; every run on the Mac must use the same one
+	Held   string // udid an outer fm-sim already leases for this process
+	Urgent bool   // goes ahead of every run in line that is not urgent
+	// Admitted says the heavy-run line has already started this run.
+	Admitted bool
+	Self     string        // this program, which stands in for the line program; "" for no stand-in
+	Log      io.Writer     // what was waited for, shut down or left booted
+	Poll     time.Duration // how often to look again at the line and the device
 }
 
 // ticket is one run waiting for the lease. A file in the queue directory holds
@@ -400,6 +403,9 @@ func (l Lease) clear(ctx context.Context, keep Device) error {
 // the lease began, so it never takes away a boot that someone else made. The
 // error is argv's own when argv fails.
 func (l Lease) Run(ctx context.Context, id string, argv []string) error {
+	if !l.Admitted && filepath.Base(argv[0]) == LineProgram && waitsInLine(argv[1:]) {
+		return refused()
+	}
 	d, err := l.device(ctx, id)
 	if err != nil {
 		return err
@@ -447,6 +453,14 @@ func (l Lease) Run(ctx context.Context, id string, argv []string) error {
 		return err
 	}
 
+	if !l.Admitted && l.Self != "" {
+		dir, err := l.standIn()
+		if err != nil {
+			return err
+		}
+		// The later PATH wins over the one in os.Environ.
+		cmd.Env = append(cmd.Env, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
 	// Catch the signals that would end this process before it shuts down.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
