@@ -1,8 +1,12 @@
 // The intent under test, as asked for the daily store read: a timer saves the
 // snapshot once a day from 7:00 in Europe/Dublin, and a dry run reads nothing.
+// As asked later, it reads again only what failed, after 5, 30 and 120 minutes,
+// and keeps the last known status while it fails.
 package fmstorestimer
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -11,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kayis-rahman/ft-axi/internal/outside"
 	"github.com/kayis-rahman/ft-axi/internal/settings"
 	"github.com/kayis-rahman/ft-axi/internal/settings/settingstest"
 )
@@ -102,5 +107,102 @@ func TestADryRunReadsAndWritesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(snapshot)); !os.IsNotExist(err) || w.asked != 0 {
 		t.Errorf("a dry run touched something: %v, %d requests", err, w.asked)
+	}
+}
+
+func listingIn(t *testing.T, snapshot string) outside.Listing {
+	t.Helper()
+	raw, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s outside.Snapshot
+	if err := json.Unmarshal(raw, &s); err != nil || len(s.Stores) != 1 {
+		t.Fatalf("%v: %s", err, raw)
+	}
+	return s.Stores[0]
+}
+
+// ticks runs the launch job's tick every five minutes and returns the times of
+// those that asked the store anything.
+func ticks(t *testing.T, w *web, from, to string) []string {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end, err := time.Parse(time.RFC3339, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	for ; !at.After(end); at = at.Add(5 * time.Minute) {
+		before := w.asked
+		tick(t, at.Format(time.RFC3339))
+		if w.asked != before {
+			read = append(read, at.Format("15:04"))
+		}
+	}
+	return read
+}
+
+func TestAFailedReadIsRetriedThreeTimesAndKeepsTheLastStatus(t *testing.T) {
+	w, snapshot := setup(t)
+	tick(t, "2026-12-01T07:00:00Z")
+	w.down = true
+
+	read := ticks(t, w, "2026-12-02T07:00:40Z", "2026-12-02T12:00:40Z")
+	if want := "07:00 07:05 07:30 09:00"; strings.Join(read, " ") != want {
+		t.Errorf("asked the store at %v, want %s", read, want)
+	}
+	l := listingIn(t, snapshot)
+	got := fmt.Sprintf("%s, %s, stale %v, read at %s, retry at %q after %d", l.Status, l.State, l.Stale, l.ReadAt[:10], l.RetryAt, l.Retried)
+	// The listing's own read time is the Mac's clock, not the timer's.
+	want := fmt.Sprintf(`not public, unread, stale true, read at %s, retry at "" after 3`, time.Now().UTC().Format("2006-01-02"))
+	if got != want {
+		t.Errorf("snapshot holds %s, want %s", got, want)
+	}
+
+	// The next day's read starts the three retries again.
+	if read := ticks(t, w, "2026-12-03T07:00:00Z", "2026-12-03T07:05:00Z"); len(read) != 2 {
+		t.Errorf("the next day: asked at %v", read)
+	}
+}
+
+func TestARetryThatWorksEndsTheRetries(t *testing.T) {
+	w, snapshot := setup(t)
+	tick(t, "2026-12-01T07:00:00Z")
+	w.down = true
+	tick(t, "2026-12-02T07:00:00Z")
+	w.down = false
+	out := tick(t, "2026-12-02T07:05:00Z")
+	if !strings.Contains(out, "0 failed again") {
+		t.Errorf("the log: %s", out)
+	}
+	if l := listingIn(t, snapshot); l.State != "read" || l.Stale || l.Why != "" || l.RetryAt != "" {
+		t.Errorf("after the retry: %+v", l)
+	}
+	if read := ticks(t, w, "2026-12-02T07:10:00Z", "2026-12-02T10:00:00Z"); len(read) != 0 {
+		t.Errorf("read again at %v", read)
+	}
+}
+
+func TestADryRunMakesNoRetry(t *testing.T) {
+	w, snapshot := setup(t)
+	tick(t, "2026-12-01T07:00:00Z")
+	w.down = true
+	tick(t, "2026-12-02T07:00:00Z")
+	before, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := w.asked
+	out := tick(t, "2026-12-02T07:05:00Z", "--dry-run")
+	after, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "would read again what failed") || w.asked != asked || string(after) != string(before) {
+		t.Errorf("a dry run: %d requests, printed %s", w.asked-asked, out)
 	}
 }
