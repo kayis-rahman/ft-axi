@@ -1,7 +1,7 @@
 // Package release gives an app's builds their version and build number, from
-// its git history alone, and checks them before an upload. It holds nothing
-// about any app: every iOS and Android build of one commit, on any computer,
-// gets the same answer.
+// its git history alone, checks them before an upload and sets Xcode Cloud's
+// next build number. It holds nothing about any app: every iOS and Android
+// build of one commit, on any computer, gets the same number and version.
 package release
 
 import (

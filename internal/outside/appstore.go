@@ -32,24 +32,32 @@ type webSession struct {
 	err error
 }
 
-// newWebSession asks with "asc web auth status", which signs nothing in.
 func newWebSession(ctx context.Context) *webSession {
-	s := &webSession{}
-	raw, err := run(ctx, "asc", "web", "auth", "status", "--output", "json")
+	return &webSession{err: WebSession(ctx)}
+}
+
+// ASC runs asc with its automatic sign-in off and returns what it printed.
+func ASC(ctx context.Context, args ...string) ([]byte, error) {
+	return run(ctx, "asc", args...)
+}
+
+// WebSession says why asc's cached Apple web session cannot be used, and nil
+// when it can. It asks with "asc web auth status", which signs nothing in.
+func WebSession(ctx context.Context) error {
+	raw, err := ASC(ctx, "web", "auth", "status", "--output", "json")
 	if err != nil {
-		s.err = fmt.Errorf("cannot tell whether the Apple web session is live: %w", err)
-		return s
+		return fmt.Errorf("cannot tell whether the Apple web session is live: %w", err)
 	}
 	var status struct {
 		Authenticated *bool `json:"authenticated"`
 	}
 	switch err := json.Unmarshal(raw, &status); {
 	case err != nil || status.Authenticated == nil:
-		s.err = errors.New("cannot tell whether the Apple web session is live: unexpected asc output")
+		return errors.New("cannot tell whether the Apple web session is live: unexpected asc output")
 	case !*status.Authenticated:
-		s.err = errors.New(`the Apple web session has ended; the account's owner signs in again with "asc web auth login"`)
+		return errors.New(`the Apple web session has ended; the account's owner signs in again with "asc web auth login"`)
 	}
-	return s
+	return nil
 }
 
 // appStoreSources reads the sources want picks. It also says whose turn an open

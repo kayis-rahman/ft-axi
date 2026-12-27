@@ -1,6 +1,6 @@
 # Release numbers and notes
 
-`ft-axi release` gives an app's builds their version and build number, checks them before an upload and gathers release notes. It works from the app's git checkout, needs no settings, sign-in or token, and asks no store. On a CI machine with Go:
+`ft-axi release` gives an app's builds their version and build number, checks them before an upload and gathers release notes. It works from the app's git checkout. Except for [`set-xcode-number`](#xcode-clouds-build-number), it needs no settings, sign-in or token and asks no store. On a CI machine with Go:
 
 ```sh
 go run github.com/kayis-rahman/ft-axi/cmd/ft-axi@<commit> release number
@@ -32,6 +32,20 @@ Tags with a suffix, such as `v1.2.0-alpha.3`, name an uploaded build and do not 
 
   Store figures come from `--ios-highest` and `--android-highest` (0 for a store with no build), or from the [stores timer](stores-timer.md)'s snapshot with `--stores <snapshot.json> --app <name>`. A saved reading that failed, or is not read yet (Google Play versions), is refused until the figure is given. With none of these options no store is checked, and the answer says so.
 - `notes`: gather the notes added since `--since <commit>`, by default since the last release tag. Testers' text takes the last upload's commit as `--since`. `--out <file>` writes it, such as `TestFlight/WhatToTest.en-US.txt` beside the Xcode project; `--limit 500` fits Google Play's release notes; `--public` drafts `store/release-notes/<version>.txt` and never replaces one, since public text is approved by a person.
+
+## Xcode Cloud's build number
+
+Xcode Cloud gives a build its own number, whatever the project says, so set that number before starting the build:
+
+```sh
+ft-axi release set-xcode-number --product-id <id>
+```
+
+It sets the product's next build number to the commit's, using [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). Then start the build on the same commit, which the answer names, and give Android that commit's number with `stamp`.
+
+- Apple offers this number only to a web session, not to an API key. The account's owner signs in with `asc web auth login`; the action never signs in (it runs `asc` with `ASC_WEB_NO_AUTO_LOGIN=1`) and fails when the session has ended. With more than one session cached, `ASC_WEB_APPLE_ID` picks the account. Changing the number needs the Admin or App Manager role.
+- Apple only raises the number, so a number above the commit's is refused. That includes a second build of one commit: the first build moves the number on by one.
+- A number already equal to the commit's is left as it is (`changed: false`).
 
 ## Change notes
 
