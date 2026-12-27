@@ -1,9 +1,11 @@
 // Package ftrelease is `ft-axi release`, which gives an app's builds their
 // version and build number, checks them before an upload and gathers the notes.
-// It reads the app's checkout and the files it is given; it asks no store.
+// It reads the app's checkout and the files it is given; only set-xcode-number
+// reaches Apple, through asc.
 package ftrelease
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -22,7 +24,7 @@ var root = axi.Flag{Name: "root", Value: "<folder>", Def: ".", Help: "the app's 
 
 // Spec is the tool's command table. It has no old name.
 var Spec = axi.Tool{
-	Description: "Give an app's builds one version and build number on iOS and Android, check them before an upload and gather release notes. It asks no store.",
+	Description: "Give an app's builds one version and build number on iOS and Android, check them before an upload and gather release notes. Only set-xcode-number reaches a store.",
 	Commands: []*axi.Command{
 		{Name: "number", Summary: "print the version and build number of the commit checked out",
 			Flags:    []axi.Flag{root},
@@ -42,6 +44,11 @@ var Spec = axi.Tool{
 				{Name: "app", Value: "<name>", Def: "", Help: "the app's name in that snapshot"},
 			},
 			Examples: []string{"{} check --base origin/main", "{} check --ios-highest 103 --android-highest 233"}},
+		{Name: "set-xcode-number",
+			Summary: "set an Xcode Cloud product's next build number to the commit's, before its build\nis started",
+			Flags: []axi.Flag{root,
+				{Name: "product-id", Value: "<id>", Def: "", Help: "the Xcode Cloud product's ID"}},
+			Examples: []string{"{} set-xcode-number --product-id <id>"}},
 		{Name: "notes", Summary: "gather the change notes by epic",
 			Flags: []axi.Flag{root,
 				{Name: "since", Value: "<ref>", Def: "", Help: "the commit of the last upload or release: only notes added after\n                       it (default: the last release tag, or every note)"},
@@ -54,6 +61,7 @@ var Spec = axi.Tool{
 	Notes: `The build number is the commit's UTC time as YYMMDDHH. The version is the next patch after the
 last vX.Y.Z tag, the next minor after a breaking change, or VERSION when that is higher or nothing
 is released. A change's note is a file release-notes/changes/<name>.json. docs/release.md has both.
+set-xcode-number needs asc and a web session its account's owner signed in; it never signs in.
 `,
 }
 
@@ -70,6 +78,7 @@ func command(args []string, out io.Writer) int {
 	repo := release.Repo{Dir: call.String("root")}
 	actions := map[string]func(release.Repo, *axi.Call, *toon.Doc) error{
 		"number": number, "stamp": stamp, "check": check, "notes": notes,
+		"set-xcode-number": setXcodeNumber,
 	}
 	var d toon.Doc
 	if err := actions[call.Command.Name](repo, call, &d); err != nil {
@@ -98,6 +107,31 @@ func number(repo release.Repo, _ *axi.Call, d *toon.Doc) error {
 	d.Field("commit", b.Commit)
 	d.Field("committed", b.Committed.Format(time.RFC3339))
 	d.Field("from", b.From)
+	return nil
+}
+
+func setXcodeNumber(repo release.Repo, call *axi.Call, d *toon.Doc) error {
+	product := call.String("product-id")
+	if product == "" {
+		return axi.Usagef("--product-id is required")
+	}
+	b, err := repo.Number()
+	if err != nil {
+		return err
+	}
+	previous, err := release.SetXcodeNumber(context.Background(), product, b.Number)
+	if errors.Is(err, release.ErrCounterAbove) {
+		return &axi.Error{Code: 1, Message: err.Error(), Help: []string{
+			"A build may already have this commit's number. Build a newer commit: the counter cannot be lowered"}}
+	}
+	if err != nil {
+		return err
+	}
+	describe(d, b)
+	d.Field("commit", b.Commit)
+	d.Field("previous_next_build", previous)
+	d.Field("next_build", b.Number)
+	d.Field("changed", previous != b.Number)
 	return nil
 }
 

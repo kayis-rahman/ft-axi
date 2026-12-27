@@ -13,7 +13,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi sheet` | puts pictures, or a video's frames, on one contact sheet |
 | `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's nightly and production versions |
 | `ft-axi flow` | keeps the Google Flow credit balance you saw for an account; it opens no browser |
-| `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload and gathers release notes ([docs/release.md](docs/release.md)) |
+| `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload, sets Xcode Cloud's next build number and gathers release notes ([docs/release.md](docs/release.md)) |
 | `ft-axi stats` | token and review figures for agent tasks |
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
@@ -45,7 +45,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 | `outside` | `asc` for the App Store, `gh` for workflows |
 | `timer nightly`, `timer testlab` | `gh`, signed in, and their settings sections |
 | `timer stores` | `asc` for the App Store, and a `stores` section |
-| `release` | Git. It also runs in CI without installing ([docs/release.md](docs/release.md)) |
+| `release` | Git; `set-xcode-number` also needs [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). It also runs in CI without installing ([docs/release.md](docs/release.md)) |
 
 ## More docs
 
