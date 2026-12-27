@@ -297,14 +297,14 @@ func (k Keeper) readAll(ctx context.Context, jobs []job, now time.Time) []result
 				}
 				r.sources, r.turn = appStoreSources(ctx, l.ascID, session, j.want)
 			case googlePlay:
-				r.versions = &Versions{State: statePending, Why: pendingPlay}
 				if k.Play == nil {
+					r.versions = &Versions{State: statePending, Why: pendingPlay}
 					break
 				}
 				if r.status != nil && r.status.Status != statusUnread {
 					r.status.Detail = "public page and Play key"
 				}
-				r.sources, r.pending = playSources(ctx, *k.Play, l.playPackage, token, j.want)
+				r.sources, r.pending, r.versions = playSources(ctx, *k.Play, l.playPackage, token, j.want)
 			case itchIO:
 				if j.want(sourceComments) {
 					r.sources = pageSources(ctx, l, status, sourceComments, l.url, itchComments)

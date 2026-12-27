@@ -2,14 +2,18 @@
 // key, the daily store read also saves each Play app's release lifecycle states
 // and the reviews in the account's monthly Cloud Storage reports; it only reads
 // and never posts a reply; a failed source reads unread with why; and the key
-// stays in its file.
+// stays in its file. As asked later, it also saves each Play app's nightly (the
+// newest build sent to testers) and production (the version released to the
+// public), keeping the last reading when the read fails.
 //
 // The release answer and the report list's refusal are captured from Google's
 // APIs with this reader's key, with identifiers and versions replaced. The key
 // could not list the bucket yet and no app had a review report: the list answer
 // follows Cloud Storage's JSON API. The CSVs keep the columns, encoding, link
 // form and empty fields of a report downloaded from the account, with every
-// value in them replaced.
+// value in them replaced. Releases in other tracks and states are the captured
+// one with its name, version codes and state changed to the values Google's
+// published API schema names.
 package fmoutside
 
 import (
@@ -97,6 +101,59 @@ func releases(t *testing.T, w *web, pkg, track string) {
 	t.Helper()
 	w.status[releasesURL(pkg, track)] = http.StatusOK
 	w.body[releasesURL(pkg, track)] = captured(t, "play-releases.json")
+}
+
+// release is the captured release under another name, version codes and state.
+type release struct {
+	name  string
+	codes []int
+	state string
+}
+
+func trackAnswer(t *testing.T, w *web, pkg, track string, all ...release) {
+	t.Helper()
+	var answer map[string][]json.RawMessage
+	if err := json.Unmarshal([]byte(captured(t, "play-releases.json")), &answer); err != nil {
+		t.Fatal(err)
+	}
+	var list []any
+	for _, r := range all {
+		var one map[string]any
+		if err := json.Unmarshal(answer["releases"][0], &one); err != nil {
+			t.Fatal(err)
+		}
+		var artifacts []any
+		for _, code := range r.codes {
+			artifacts = append(artifacts, map[string]any{"versionCode": code})
+		}
+		one["releaseName"], one["activeArtifacts"], one["track"] = r.name, artifacts, track
+		one["releaseLifecycleState"] = "RELEASE_LIFECYCLE_STATE_" + r.state
+		list = append(list, one)
+	}
+	raw, err := json.Marshal(map[string]any{"releases": list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.status[releasesURL(pkg, track)] = http.StatusOK
+	w.body[releasesURL(pkg, track)] = string(raw)
+}
+
+func TestSaveKeepsEachPlayAppsNightlyAndProduction(t *testing.T) {
+	_, w, _ := withPlay(t)
+	const alpha = "com.example.alpha"
+	// A staged release beside the one it replaces, and a newer one not yet out.
+	trackAnswer(t, w, alpha, "production", release{"1.0.1", []int{9}, "PUBLISHED"},
+		release{"1.0.0", []int{8}, "PUBLISHED"}, release{"1.3", []int{20}, "IN_REVIEW"})
+	// The newest build testers have is on open testing, in two artifacts.
+	trackAnswer(t, w, alpha, "beta", release{"1.2", []int{12, 13}, "PUBLISHED"})
+	trackAnswer(t, w, alpha, "alpha", release{"1.1", []int{11}, "PUBLISHED"})
+	trackAnswer(t, w, alpha, "internal", release{"1.0.2", []int{10}, "PUBLISHED"}, release{"1.4", []int{21}, "DRAFT"})
+	// Beta has nothing out yet.
+	trackAnswer(t, w, "com.example.beta", "internal", release{"0.1", []int{1}, "IN_REVIEW"})
+	s := snapshot(t, 0)
+
+	equal(t, versionsOf(t, s, "Alpha", "Google Play"), `["read","",false,{"version":"1.2","build":"13"},{"version":"1.0.1","build":"9"}]`+"\n")
+	equal(t, versionsOf(t, s, "Beta", "Google Play"), `["read","",false,null,null]`+"\n")
 }
 
 func TestSaveReadsPlayReleaseStates(t *testing.T) {
@@ -223,6 +280,7 @@ func playState(t *testing.T, s outside.Snapshot) string {
 func TestOnlyTheFailedPlaySourceIsRetried(t *testing.T) {
 	f, w, _ := withPlay(t)
 	releases(t, w, "com.example.alpha", "alpha")
+	releases(t, w, "com.example.alpha", "internal")
 	inReview := edit(t, captured(t, "play-releases.json"), "RELEASE_LIFECYCLE_STATE_PUBLISHED", "RELEASE_LIFECYCLE_STATE_IN_REVIEW")
 	w.body[releasesURL("com.example.alpha", "alpha")] = inReview
 	now := time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC)
@@ -237,6 +295,11 @@ func TestOnlyTheFailedPlaySourceIsRetried(t *testing.T) {
 		`releases unread stale true, retry at "2026-12-02T07:05:00Z" after 0`+"\n"+
 		`reviews read stale false, retry at "" after 0`+"\n")
 	equal(t, rows(sourceOf(t, failed, "Alpha", "Google Play", "releases").Items), rows(sourceOf(t, first, "Alpha", "Google Play", "releases").Items))
+	// The versions come from the same answers, so they fail and recover with them.
+	const nightly = `{"version":"1.0.2","build":"12"}`
+	equal(t, versionsOf(t, failed, "Alpha", "Google Play"), `["unread","the alpha track: Google answered HTTP 500",true,`+nightly+`,null]`+"\n")
+	was, kept := listingOf(t, first, "Alpha", "Google Play").Versions, listingOf(t, failed, "Alpha", "Google Play").Versions
+	equal(t, kept.ReadAt+" "+kept.RetryAt+"\n", was.ReadAt+" 2026-12-02T07:05:00Z\n")
 
 	now = now.Add(5 * time.Minute)
 	w.status[releasesURL("com.example.alpha", "alpha")] = http.StatusOK
@@ -245,8 +308,10 @@ func TestOnlyTheFailedPlaySourceIsRetried(t *testing.T) {
 	equal(t, made, strings.Join([]string{
 		releasesURL("com.example.alpha", "alpha"), releasesURL("com.example.alpha", "beta"),
 		releasesURL("com.example.alpha", "internal"), releasesURL("com.example.alpha", "production"), tokenURL}, "\n")+"\n")
-	was := strings.Replace(untouched(t, failed, "Alpha releases"), `,"pending":"alpha IN_REVIEW"`, "", 1)
-	equal(t, untouched(t, s, "Alpha releases"), strings.Replace(was,
+	equal(t, versionsOf(t, s, "Alpha", "Google Play"), `["read","",false,{"version":"1.0.2","build":"12"},null]`+"\n")
+	but := []string{"Alpha releases", "Alpha Google Play versions"}
+	before := strings.Replace(untouched(t, failed, but...), `,"pending":"alpha IN_REVIEW"`, "", 1)
+	equal(t, untouched(t, s, but...), strings.Replace(before,
 		`"status":"not public, alpha IN_REVIEW"`, `"status":"not public"`, 1))
 	equal(t, playState(t, s), "not public | \n"+
 		`releases read stale false, retry at "" after 0`+"\n"+

@@ -11,7 +11,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi memory` | lists what holds memory and why |
 | `ft-axi stop-folder` | ends what still runs from a build folder |
 | `ft-axi sheet` | puts pictures, or a video's frames, on one contact sheet |
-| `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's nightly and production versions |
+| `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's and Google Play's nightly and production versions |
 | `ft-axi flow` | keeps the Google Flow credit balance you saw for an account; it opens no browser |
 | `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload, sets Xcode Cloud's next build number and gathers release notes ([docs/release.md](docs/release.md)) |
 | `ft-axi stats` | token and review figures for agent tasks |

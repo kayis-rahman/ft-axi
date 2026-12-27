@@ -34,14 +34,15 @@ Each App Store and Google Play listing also has `versions`. **Nightly** is the n
 - On the App Store, nightly is the newest processed, unexpired iOS build in TestFlight, and `date` is its upload time. Production is the iOS version on sale. Both are read by `asc` with its API key.
 - With `state` `read`, a missing `nightly` or `production` means the store holds none.
 - With `state` `unread`, `why` says what failed, and the last reading stays, with `stale` true and `read_at` its time. It is [retried](#retries) like a source.
-- Google Play versions are not read yet: `state` is `pending`, which does not count as a failed read.
+- On Google Play, both come from the releases [read with a key](#google-play-with-a-key), and only `PUBLISHED` ones count. Nightly is the one with the highest version code on the open, closed and internal testing tracks, and production the same on the production track. `version` is the release's name and `build` its version code; there is no `date`. A halted release that can be resumed reads as `PUBLISHED`, so it counts.
+- Without a Play key, a Google Play listing's `state` is `pending`, which does not count as a failed read.
 - itch.io and TapTap have no `versions`.
 
 While App Review has open issues, the App Store status says whose turn it is: `reply owed` when the newest message of a thread is Apple's, `waiting on Apple` when it is yours, as in `REJECTED, reply owed`. Messages never read leave the status plain.
 
 ## Google Play with a key
 
-With `play_key_file` and `play_reports_bucket` in the [settings file](settings.md), each Play listing has two more sources.
+With `play_key_file` and `play_reports_bucket` in the [settings file](settings.md), each Play listing has its [versions](#versions) and two more sources.
 
 - `releases`: each release on the production, open testing (`beta`), closed testing (`alpha`) and internal tracks with its review state, such as `IN_REVIEW`, `NOT_APPROVED` or `PUBLISHED`. A release that is neither published nor a draft is also named in the status, as in `not public, alpha IN_REVIEW`, and in the listing's `pending`. While the releases cannot be read, that stays for as long as the public page answers the same. An item is new again when its state changes. Custom testing tracks are not read: listing them would need an edit, which is a write.
 - `reviews`: the newest 200 reviews from the monthly reports in the account's Cloud Storage bucket, which Google writes 3 to 7 days late. They carry no reviewer name.

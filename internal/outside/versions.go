@@ -9,15 +9,16 @@ import (
 	"time"
 )
 
-// statePending is a store whose versions nothing reads yet. It is not a failed
-// read, so it is not counted as one.
+// statePending is a store whose versions this Mac cannot read. It is not a
+// failed read, so it is not counted as one.
 const (
 	statePending = "pending"
-	pendingPlay  = "Google Play versions are not read yet"
+	pendingPlay  = "Google Play versions need a Play key"
 )
 
 // Version is one build as a store holds it. Date is when it was uploaded, set
-// for a nightly only.
+// for an App Store nightly only. On Google Play, Version is the release's name
+// and Build its version code.
 type Version struct {
 	Version string `json:"version"`
 	Build   string `json:"build,omitempty"`
