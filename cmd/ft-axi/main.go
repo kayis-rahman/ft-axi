@@ -27,6 +27,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmstopfolder"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmstorestimer"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmtestlabtimer"
+	"github.com/kayis-rahman/ft-axi/internal/tool/ftflow"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftinstall"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftpermit"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
@@ -52,6 +53,7 @@ var tools = []tool{
 	{"timer stores", &fmstorestimer.Spec, fmstorestimer.Main},
 	{"timer testlab", &fmtestlabtimer.Spec, fmtestlabtimer.Main},
 	{"guard", &fmguard.Spec, fmguard.Main},
+	{"flow", &ftflow.Spec, ftflow.Main},
 }
 
 // own are ft-axi's actions that set a Mac up. They never were programs of
@@ -70,7 +72,7 @@ func main() {
 		return
 	}
 	for _, t := range tools {
-		if t.spec.Old == name {
+		if t.spec.Old != "" && t.spec.Old == name {
 			invocation.Set(true, strings.Fields(t.area))
 			t.run(os.Args[1:])
 			return
@@ -137,7 +139,7 @@ func home() string {
 	}
 	var rows [][]any
 	for _, t := range tools {
-		rows = append(rows, []any{t.area, t.spec.Old})
+		rows = append(rows, []any{t.area, oldName(t)})
 	}
 	d.Table("areas", "0 areas", []string{"area", "old_name"}, rows)
 	d.List("help", "Run `ft-axi <area>` for what an area holds and its actions", "Run `ft-axi <area> --help` for its flags")
@@ -146,9 +148,9 @@ func home() string {
 
 func usage() string {
 	var b strings.Builder
-	b.WriteString("Usage: ft-axi <area> [action] [flags]\n       ft-axi link | skill | --version\n       ft-axi install | permit [flags]\n\n" + description + "\n\nAreas, each with the old name that runs it:\n")
+	b.WriteString("Usage: ft-axi <area> [action] [flags]\n       ft-axi link | skill | --version\n       ft-axi install | permit [flags]\n\n" + description + "\n\nAreas, each with the old name that runs it, if it had one:\n")
 	for _, t := range tools {
-		fmt.Fprintf(&b, "  %-14s %s\n", t.area, t.spec.Old)
+		fmt.Fprintf(&b, "  %-14s %s\n", t.area, oldName(t))
 	}
 	b.WriteString(`
 ft-axi alone shows what this Mac holds now. ` + "`ft-axi <area> --help`" + ` prints an area's actions.
@@ -199,15 +201,25 @@ func link(out io.Writer) error {
 		return err
 	}
 	var d toon.Doc
-	d.Field("linked", fmt.Sprintf("%d old names to %s in %s", len(tools), invocation.Program, axi.Tilde(dir)))
+	d.Field("linked", fmt.Sprintf("%d old names to %s in %s", len(oldNames()), invocation.Program, axi.Tilde(dir)))
 	_, err = io.WriteString(out, d.String())
 	return err
 }
 
 func oldNames() []string {
-	names := make([]string, len(tools))
-	for i, t := range tools {
-		names[i] = t.spec.Old
+	var names []string
+	for _, t := range tools {
+		if t.spec.Old != "" {
+			names = append(names, t.spec.Old)
+		}
 	}
 	return names
+}
+
+// oldName is the tool's old name as a list shows it.
+func oldName(t tool) string {
+	if t.spec.Old == "" {
+		return "none"
+	}
+	return t.spec.Old
 }

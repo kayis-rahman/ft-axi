@@ -130,6 +130,12 @@ A PreToolUse hook for Bash calls that refuses single sleeps of 2 minutes or more
 
 - `ft-axi guard`: read one hook call on stdin and answer it: nothing to let it run, or a denial as hook JSON
 
+## flow
+
+Record the Google Flow credit balance seen for an account. It opens no browser.
+
+- `ft-axi flow record <account> [flags]`: keep the balance seen for one account, replacing an older one; record it while Flow is open for work, never by a visit made only to read it
+
 ## install
 
 Build ft-axi from a checkout, sign it and install it.

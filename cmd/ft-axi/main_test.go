@@ -144,8 +144,10 @@ func TestTheHomeViewReadsThisMacAndChangesNothing(t *testing.T) {
 		"nightly_timer:\n  installed: false\n",
 		"stores_timer:\n  installed: false\n",
 		"testlab_timer:\n  installed: false\n",
-		"areas[13]{area,old_name}:\n  sim,fm-sim\n",
+		"flow_credits: 0 recorded\n",
+		"areas[14]{area,old_name}:\n  sim,fm-sim\n",
 		"cache,fm-cache\n",
+		"  flow,none\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)

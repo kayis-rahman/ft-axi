@@ -96,10 +96,7 @@ func startBrave(t *testing.T) *brave {
 		t.Fatal(err)
 	}
 	// The mock keychain keeps a fresh profile out of the person's Keychain.
-	// macOS gives a background tab's renderer its lowest priority, and on a busy
-	// computer a popup then takes longer than the helpers below wait.
-	args := append(braveprofile.Args(dir, "", 0, false), "--use-mock-keychain", "--password-store=basic",
-		"--disable-renderer-backgrounding")
+	args := append(braveprofile.Args(dir, "", 0, false), "--use-mock-keychain", "--password-store=basic")
 	cmd := exec.Command(braveprofile.BravePath, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
@@ -540,4 +537,39 @@ func TestFailedCloseAllRegistersTheStopAgain(t *testing.T) {
 func listed(owner string, rows ...string) string {
 	return fmt.Sprintf("count: %d\ntabs[%d]{id,profile,mark}:\n  %s\nhelp[1]: Run `fm-brave-profile tab close <id> --owner %s` when a step is done",
 		len(rows), len(rows), strings.Join(rows, "\n  "), owner)
+}
+
+// Intent (task: a tab opened by tab open answers its driver promptly on a busy
+// computer): no renderer of a Brave started with start's arguments is in macOS's
+// background band, where it waits behind all other work.
+func TestBackgroundTabsAreNotAtBackgroundPriority(t *testing.T) {
+	const backgroundBand = 4 // the priority ps shows for a background task on macOS
+	b, url := startBrave(t), site(t)
+	var tabs []string
+	for range 4 {
+		tabs = append(tabs, must(t, "open", "work", url, "--owner", "A"))
+	}
+	b.wait(func() bool {
+		p := b.pages()
+		return !slices.ContainsFunc(tabs, func(id string) bool { return p[id].Title != "page" })
+	}, "the pages to load")
+
+	out, err := exec.Command("ps", "-axo", "pgid=,pri=,command=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	renderers := 0
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 3 || f[0] != strconv.Itoa(b.cmd.Process.Pid) || !strings.Contains(line, "--type=renderer") {
+			continue
+		}
+		renderers++
+		if pri, err := strconv.Atoi(f[1]); err != nil || pri <= backgroundBand {
+			t.Errorf("a renderer runs at priority %q, want above %d", f[1], backgroundBand)
+		}
+	}
+	if renderers == 0 {
+		t.Fatal("no renderer found")
+	}
 }
