@@ -6,7 +6,7 @@ Go-only tools that help coding agents share one Mac and run model jobs on a rent
 
 What differs between owners is in `~/.config/ft-axi/settings.json` (`docs/settings.md`). The program carries no accounts, drives, schedules or models: never add one to the code or its tests.
 
-Build: `go build -o bin/ ./cmd/... && bin/ft-axi link` then `go test ./...`. All twelve tools are one program, `ft-axi` (`cmd/ft-axi`, code in `internal/tool/`): `bin/ft-axi <area> <action>`, or the old name below, which `link` makes a link to it (`bin/ft-axi --help` lists the areas).
+Build: `go build -o bin/ ./cmd/... && bin/ft-axi link` then `go test ./...`. All the tools are one program, `ft-axi` (`cmd/ft-axi`, code in `internal/tool/`): `bin/ft-axi <area> <action>`, or, for a tool that was a program of its own, the old name below, which `link` makes a link to it (`bin/ft-axi --help` lists the areas).
 
 Install: `go run ./cmd/ft-axi install` in a kept checkout builds `~/.local/bin/ft-axi`, signs it with one certificate and links the old names to it (`docs/install.md`). **Only `ft-axi install` writes that file**: never build or copy to it or to an old name beside it. In a checkout installed from, update with `install`, not the build-and-link line above, which points `bin`'s names back at an unsigned build. `install --create-certificate` writes to the login keychain, so ask the Mac's owner first; `ft-axi permit` raises a macOS prompt, so run it only with them at the screen.
 
@@ -32,6 +32,7 @@ Rules:
 - Free checks: `fm-colab-gpu usage` (compute units, read only) and `fm-colab-gpu sweep --owner <key>` (stops only that owner's `fmgpu-*` runtimes). Run `sweep` after any crash.
 - mesh, texture, video, music, sfx and chat rent a GPU and spend compute units. Run one only with the owner's fresh consent.
 - The `colab` CLI keeps its own sign-in. Never read, print or copy it. `sfx` also needs a Hugging Face token (`hf auth login`); never print it.
+- `bin/ft-axi flow record <account> --daily N --monthly N --billing-day N`: keeps the Google Flow credit balance seen for one account, with the time seen, in `~/.local/state/ft-axi/flow-credits.json` on that Mac. **Whoever has Flow open for work records the balance; make no visit only to read it.** `--billing-day` is needed the first time for an account. It opens no browser and costs nothing; `bin/ft-axi flow` shows what is recorded.
 
 ## Brave profiles
 
@@ -39,7 +40,7 @@ Rules:
 
 **Each Mac that runs Brave for a task must let Brave run in the background.** In System Settings, open General > Login Items & Extensions and switch on Brave Browser under App Background Activity. With it off, macOS loginwindow quits a headless Brave about 30 seconds after it starts: a CDP client loses its session (`CDP session detached`), or a kept-profile Brave started with `start` is simply gone. Switch it on, then start the profile again.
 
-**Open your tabs through it, and never start a profile by hand** (no `open -a`, no Brave command line of your own): only `start` puts the cache on the named drive and uses the listed port.
+**Open your tabs through it, and never start a profile by hand** (no `open -a`, no Brave command line of your own): only `start` puts the cache on the named drive, keeps background tabs at normal priority (`--disable-renderer-backgrounding`, so a driver's call is not starved on a busy computer) and uses the listed port. A Brave already running keeps the arguments it started with until it is quit.
 
 Use it with your task key as `--owner`:
 1. `bin/fm-brave-profile start work` prints `profile`, `state` (`started` or `reused`) and `url`. It is headless by default; add `--headed` for a window.

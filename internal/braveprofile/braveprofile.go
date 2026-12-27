@@ -84,6 +84,9 @@ func Args(dir, cacheDir string, port int, headed bool) []string {
 		"--user-data-dir=" + dir,
 		"--no-first-run",
 		"--no-default-browser-check",
+		// macOS puts a background tab's renderer in its lowest priority band, where
+		// on a busy computer one driver call can take over 10 s or lose the tab.
+		"--disable-renderer-backgrounding",
 	}
 	if cacheDir != "" {
 		a = append(a, "--disk-cache-dir="+cacheDir)
