@@ -36,8 +36,8 @@ func (r Retry) due(now time.Time) bool {
 	return err == nil && !now.Before(at)
 }
 
-// pick says which of one listing's reads to make: its status, named "", and each
-// source.
+// pick says which of one listing's reads to make: its status, named "", its
+// versions and each source.
 type pick func(name string) bool
 
 const statusRead = ""
@@ -47,6 +47,9 @@ func duePick(l Listing, now time.Time) (want pick, any bool) {
 	var names []string
 	if l.due(now) {
 		names = append(names, statusRead)
+	}
+	if l.Versions != nil && l.Versions.due(now) {
+		names = append(names, sourceVersions)
 	}
 	for _, src := range l.Sources {
 		if src.due(now) {

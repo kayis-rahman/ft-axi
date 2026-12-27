@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "type": "appStoreVersions",
+      "id": "version-1",
+      "attributes": {
+        "appStoreState": "REJECTED",
+        "appVersionState": "REJECTED",
+        "createdDate": "2026-09-26T12:58:07-07:00",
+        "platform": "IOS",
+        "releaseType": "MANUAL",
+        "versionString": "1.0"
+      },
+      "relationships": {
+        "build": {
+          "data": {
+            "type": "builds",
+            "id": "build-1"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "builds",
+      "id": "build-1",
+      "attributes": {
+        "expired": false,
+        "processingState": "VALID",
+        "uploadedDate": "2026-12-17T18:06:57-08:00",
+        "version": "80"
+      }
+    }
+  ],
+  "meta": {
+    "paging": {
+      "total": 1,
+      "limit": 200
+    }
+  }
+}

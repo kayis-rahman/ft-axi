@@ -27,6 +27,8 @@ const (
 	sourceCrashes   = "testflight crashes"
 	sourceAppReview = "app review"
 	sourceComments  = "comments"
+	// Not a Source, but retried and logged by name like one.
+	sourceVersions = "versions"
 
 	stateRead   = "read"
 	stateUnread = "unread"
@@ -75,6 +77,8 @@ type Listing struct {
 	// issues; it is also the end of Status.
 	Turn    string   `json:"turn,omitempty"`
 	Sources []Source `json:"sources,omitempty"`
+	// Versions is set for the App Store and Google Play only.
+	Versions *Versions `json:"versions,omitempty"`
 }
 
 // Snapshot is the file a panel reads.
@@ -94,6 +98,9 @@ func (s Snapshot) Unread() int {
 			if src.State == stateUnread {
 				n++
 			}
+		}
+		if l.Versions != nil && l.Versions.State == stateUnread {
+			n++
 		}
 	}
 	return n
@@ -248,11 +255,13 @@ type job struct {
 	want pick
 }
 
-// result is what a job read. turn is set only when App Review messages were read.
+// result is what a job read. versions is nil when none were read. turn is set only
+// when App Review messages were read.
 type result struct {
-	status  *StoreStatus
-	sources []Source
-	turn    string
+	status   *StoreStatus
+	versions *Versions
+	sources  []Source
+	turn     string
 }
 
 // readAll makes every job's reads at once, in the jobs' order.
@@ -274,7 +283,12 @@ func readAll(ctx context.Context, jobs []job) []result {
 			}
 			switch l.store {
 			case appStore:
+				if j.want(sourceVersions) {
+					r.versions = appStoreVersions(ctx, l.ascID)
+				}
 				r.sources, r.turn = appStoreSources(ctx, l.ascID, session, j.want)
+			case googlePlay:
+				r.versions = &Versions{State: statePending, Why: pendingPlay}
 			case itchIO:
 				if j.want(sourceComments) {
 					r.sources = pageSources(ctx, l, status, sourceComments, l.url, itchComments)
@@ -319,6 +333,26 @@ func merge(j job, r result, now time.Time, seen map[string]string, retrying bool
 			}
 		}
 		made = append(made, Read{App: l.App, Store: l.Store, Why: l.Why})
+	}
+
+	if v := r.versions; v != nil {
+		v.Why = redact(v.Why)
+		var prior Versions
+		if old.Versions != nil {
+			prior = *old.Versions
+		}
+		switch v.State {
+		case stateRead:
+			v.ReadAt = stamp
+		case stateUnread:
+			v.ReadAt, v.Nightly, v.Production = prior.ReadAt, prior.Nightly, prior.Production
+			v.Stale = prior.ReadAt != ""
+			v.Retry = failedAt(now, prior.Retry, retrying)
+		}
+		l.Versions = v
+		if retrying && v.State != statePending {
+			made = append(made, Read{App: l.App, Store: l.Store, Source: sourceVersions, Why: v.Why})
+		}
 	}
 
 	sources := r.sources
