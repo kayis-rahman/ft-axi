@@ -239,6 +239,9 @@ func notes(repo release.Repo, call *axi.Call, d *toon.Doc) error {
 	case call.Given("out") && out == "":
 		return axi.Usagef("--out is empty")
 	}
+	if err := repo.Whole(); err != nil {
+		return err
+	}
 	since := call.String("since")
 	if since == "" {
 		var err error

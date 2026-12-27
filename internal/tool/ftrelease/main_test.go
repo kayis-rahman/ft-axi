@@ -133,7 +133,9 @@ func TestAShallowCheckoutIsRefusedAsItsVersionWouldBeWrong(t *testing.T) {
 	a.commit("2026-12-28T09:00:00Z", "fix: one")
 	shallow := app{t, t.TempDir()}
 	a.git("clone", "-q", "--depth", "1", "file://"+a.dir, shallow.dir)
-	has(t, shallow.run(1, "number"), "shallow", "git fetch --unshallow --tags")
+	for _, action := range []string{"number", "notes"} {
+		has(t, shallow.run(1, action), "shallow", "git fetch --unshallow --tags")
+	}
 }
 
 // Both platforms of one commit, and every target and preset, get one pair.

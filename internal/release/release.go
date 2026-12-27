@@ -123,18 +123,24 @@ type Build struct {
 // from: it would answer with an older version and no error.
 var ErrShallow = errors.New("the checkout is shallow, so released versions and changes since them are unknown")
 
+// Whole refuses a shallow checkout. Every answer that reads tags or history
+// asks it first.
+func (r Repo) Whole() error {
+	shallow, err := r.git("rev-parse", "--is-shallow-repository")
+	if err == nil && shallow == "true" {
+		return ErrShallow
+	}
+	return err
+}
+
 // Number answers for HEAD. The version follows the kinds of change since the
 // last release, as Infinitary's does: the next patch, or the next minor after a
 // breaking change. VERSION names the first release, and a higher one there is
 // how a person raises the major version.
 func (r Repo) Number() (Build, error) {
 	var b Build
-	shallow, err := r.git("rev-parse", "--is-shallow-repository")
-	if err != nil {
+	if err := r.Whole(); err != nil {
 		return b, err
-	}
-	if shallow == "true" {
-		return b, ErrShallow
 	}
 	head, err := r.git("log", "-1", "--format=%H %ct", "HEAD")
 	if err != nil {
