@@ -55,7 +55,7 @@ While App Review has open issues, the App Store status says whose turn it is: `r
 
 ## Retries
 
-A listing status or source that could not be read is read again 5, 30 and 120 minutes after it failed, each on its own, and nothing else is. After the third retry it waits for the next full read, the next day's or a Refresh, which starts the three again. The times are kept in the snapshot, so they also follow a Refresh that failed, and they run before 7:00 too. A retry that comes due while the Mac sleeps runs when it wakes, and the one after it keeps its distance from that.
+A listing status or source that could not be read is read again 5, 30 and 120 minutes after it failed, each on its own, and nothing else is. After the third retry it waits for the next full read, the next day's or a Refresh, which starts the three again. The times are kept in the snapshot, so they also follow a Refresh that failed, and they run before 7:00 too. When no listing's status at all could be read, the whole read is made again at every tick instead (see [rules](#rules)). A retry that comes due while the Mac sleeps runs when it wakes, and the one after it keeps its distance from that.
 
 ## Rules
 

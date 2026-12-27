@@ -20,27 +20,33 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/settings/settingstest"
 )
 
-// web stands in for itch.io and counts what was asked of it.
+// web stands in for itch.io and counts what was asked of it. down fails every
+// request; broken fails those whose address holds it.
 type web struct {
-	asked int
-	down  bool
+	asked  int
+	down   bool
+	broken string
 }
 
 func (w *web) RoundTrip(r *http.Request) (*http.Response, error) {
 	w.asked++
-	if w.down {
+	if w.down || w.broken != "" && strings.Contains(r.URL.Path, w.broken) {
 		return nil, io.ErrUnexpectedEOF
 	}
 	return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
 }
 
-func setup(t *testing.T) (*web, string) {
+// setup writes settings for Beta and each of more, all on itch.io.
+func setup(t *testing.T, more ...string) (*web, string) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", t.TempDir())
 	s := settingstest.Example()
 	s.Stores = &settings.Stores{TimeZone: "Europe/Dublin", Apps: []settings.App{{Name: "Beta", ItchURL: "https://example.itch.io/beta"}}}
+	for _, name := range more {
+		s.Stores.Apps = append(s.Stores.Apps, settings.App{Name: name, ItchURL: "https://example.itch.io/" + strings.ToLower(name)})
+	}
 	settingstest.Write(t, home, s)
 	w := &web{}
 	real := http.DefaultTransport
@@ -110,6 +116,7 @@ func TestADryRunReadsAndWritesNothing(t *testing.T) {
 	}
 }
 
+// listingIn is Beta's listing in the saved snapshot.
 func listingIn(t *testing.T, snapshot string) outside.Listing {
 	t.Helper()
 	raw, err := os.ReadFile(snapshot)
@@ -117,7 +124,7 @@ func listingIn(t *testing.T, snapshot string) outside.Listing {
 		t.Fatal(err)
 	}
 	var s outside.Snapshot
-	if err := json.Unmarshal(raw, &s); err != nil || len(s.Stores) != 1 {
+	if err := json.Unmarshal(raw, &s); err != nil || len(s.Stores) == 0 || s.Stores[0].App != "Beta" {
 		t.Fatalf("%v: %s", err, raw)
 	}
 	return s.Stores[0]
@@ -146,10 +153,12 @@ func ticks(t *testing.T, w *web, from, to string) []string {
 	return read
 }
 
+// The failing app is one of two: a read in which nothing at all answers is
+// made again whole instead.
 func TestAFailedReadIsRetriedThreeTimesAndKeepsTheLastStatus(t *testing.T) {
-	w, snapshot := setup(t)
+	w, snapshot := setup(t, "Delta")
 	tick(t, "2026-12-01T07:00:00Z")
-	w.down = true
+	w.broken = "beta"
 
 	read := ticks(t, w, "2026-12-02T07:00:40Z", "2026-12-02T12:00:40Z")
 	if want := "07:00 07:05 07:30 09:00"; strings.Join(read, " ") != want {
@@ -170,11 +179,11 @@ func TestAFailedReadIsRetriedThreeTimesAndKeepsTheLastStatus(t *testing.T) {
 }
 
 func TestARetryThatWorksEndsTheRetries(t *testing.T) {
-	w, snapshot := setup(t)
+	w, snapshot := setup(t, "Delta")
 	tick(t, "2026-12-01T07:00:00Z")
-	w.down = true
+	w.broken = "beta"
 	tick(t, "2026-12-02T07:00:00Z")
-	w.down = false
+	w.broken = ""
 	out := tick(t, "2026-12-02T07:05:00Z")
 	if !strings.Contains(out, "0 failed again") {
 		t.Errorf("the log: %s", out)
@@ -188,9 +197,9 @@ func TestARetryThatWorksEndsTheRetries(t *testing.T) {
 }
 
 func TestADryRunMakesNoRetry(t *testing.T) {
-	w, snapshot := setup(t)
+	w, snapshot := setup(t, "Delta")
 	tick(t, "2026-12-01T07:00:00Z")
-	w.down = true
+	w.broken = "beta"
 	tick(t, "2026-12-02T07:00:00Z")
 	before, err := os.ReadFile(snapshot)
 	if err != nil {
