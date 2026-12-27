@@ -32,6 +32,7 @@ Rules:
 - Free checks: `fm-colab-gpu usage` (compute units, read only) and `fm-colab-gpu sweep --owner <key>` (stops only that owner's `fmgpu-*` runtimes). Run `sweep` after any crash.
 - mesh, texture, video, music, sfx and chat rent a GPU and spend compute units. Run one only with the owner's fresh consent.
 - The `colab` CLI keeps its own sign-in. Never read, print or copy it. `sfx` also needs a Hugging Face token (`hf auth login`); never print it.
+- `bin/ft-axi release number | stamp | check | notes`: one version and build number for every iOS and Android build of a commit, the checks before an upload and the change notes (`docs/release.md`). App repositories run it from the published module on their own CI, so it carries no app's name, paths beyond its own layout or credentials. It reads a checkout and a saved stores snapshot, writes only what `stamp` and `notes` are told to, and asks no store.
 - `bin/ft-axi flow record <account> --daily N --monthly N --billing-day N`: keeps the Google Flow credit balance seen for one account, with the time seen, in `~/.local/state/ft-axi/flow-credits.json` on that Mac. **Whoever has Flow open for work records the balance; make no visit only to read it.** `--billing-day` is needed the first time for an account. It opens no browser and costs nothing; `bin/ft-axi flow` shows what is recorded.
 
 ## Brave profiles
