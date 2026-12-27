@@ -28,6 +28,8 @@ Colab does not publish that number, and it can change.
 Jobs running together spend units together: each runtime is billed for itself.
 
 When Colab grants no runtime, because it has no free machine or the account holds all it may, a job waits and asks again every minute until it gets one.
+For each refusal it says which it was: `no free machine` (HTTP 503), or `this account already holds a GPU` (Colab's `precondition failed`, 412).
+Colab words the second one as possibly a temporary usage limit too.
 A refused ask costs nothing, and Ctrl-C gives up.
 `--timeout` starts counting once the runtime is granted, so the wait does not use it up.
 The terminal chat does not wait: it asks a person about an A100, takes one with `--a100`, or ends.

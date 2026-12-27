@@ -107,20 +107,38 @@ func For(l Layout) []Cache {
 		add(Cache{Name: "node", Path: pathIf(work, "tmp/node-compile-cache"), Strategy: Files, Cap: 2 * GiB, Trim: GiB, MinAge: time.Hour})
 		add(Cache{Name: "pnpm", Path: pathIf(work, "offload/.pnpm-store"), Strategy: Files, Cap: 3 * GiB, Trim: 3 * GiB / 2, MinAge: time.Hour})
 	} else if tools == "" {
-		// The standard folders of a Mac with no extra drive. uv, pip, CocoaPods
-		// and DerivedData have no known location on those drives, so a Mac
-		// with them has no rule for those.
+		// The standard folders of a Mac with no extra drive.
 		add(Cache{Name: "clang", Path: pathIf(l.UserCache, "clang/ModuleCache"), Strategy: Entries, Cap: 3 * GiB, Trim: 3 * GiB / 2, MinAge: time.Hour})
 		add(Cache{Name: "node", Path: pathIf(l.UserTemp, "node-compile-cache"), Strategy: Files, Cap: 2 * GiB, Trim: GiB, MinAge: time.Hour})
 		add(Cache{Name: "pnpm", Path: pathIf(home, "Library/pnpm/store"), Strategy: Files, Cap: 3 * GiB, Trim: 3 * GiB / 2, MinAge: time.Hour})
-		add(Cache{Name: "pip", Path: pathIf(home, "Library/Caches/pip"), Strategy: Files, Cap: 2 * GiB, Trim: GiB, MinAge: time.Hour})
-		// uv's cache links its own entries to one another, and a pod or a
-		// DerivedData project is only usable whole.
-		add(Cache{Name: "uv", Path: pathIf(home, ".cache/uv"), Strategy: ClearIdle, Cap: 3 * GiB, Busy: []string{"uv", "uvx"}})
-		// CocoaPods is a Ruby script, so its process is named ruby.
-		add(Cache{Name: "cocoapods", Path: pathIf(home, "Library/Caches/CocoaPods"), Strategy: ClearIdle, Cap: 3 * GiB, Busy: []string{"pod", "ruby", "xcodebuild"}})
-		add(Cache{Name: "derived-data", Path: pathIf(home, "Library/Developer/Xcode/DerivedData"), Strategy: ClearIdle, Cap: 10 * GiB, Busy: []string{"xcodebuild", "Xcode"}})
 	}
+
+	// pip, uv, CocoaPods and Xcode take no setting here: each uses its default
+	// folder, which on a Mac with extra drives is a link to Path.
+	pipHome := pathIf(home, "Library/Caches/pip")
+	add(Cache{
+		Name: "pip", Path: first(pathIf(tools, "offload/pip-cache"), pipHome), Default: pipHome,
+		Strategy: Files, Cap: 2 * GiB, Trim: GiB, MinAge: time.Hour,
+	})
+	// uv's cache links its own entries to one another, and a pod or a
+	// DerivedData project is only usable whole. Where ~/.cache already links to
+	// the work drive's offload/dot-cache, uv's folder is in place.
+	uvHome := pathIf(home, ".cache/uv")
+	add(Cache{
+		Name: "uv", Path: first(pathIf(work, "offload/dot-cache/uv"), uvHome), Default: uvHome,
+		Strategy: ClearIdle, Cap: 3 * GiB, Busy: []string{"uv", "uvx"},
+	})
+	// CocoaPods is a Ruby script, so its process is named ruby.
+	podsHome := pathIf(home, "Library/Caches/CocoaPods")
+	add(Cache{
+		Name: "cocoapods", Path: first(pathIf(tools, "offload/cocoapods-cache"), podsHome), Default: podsHome,
+		Strategy: ClearIdle, Cap: 3 * GiB, Busy: []string{"pod", "ruby", "xcodebuild"},
+	})
+	derivedHome := pathIf(home, "Library/Developer/Xcode/DerivedData")
+	add(Cache{
+		Name: "derived-data", Path: first(pathIf(work, "Xcode/DerivedData"), derivedHome), Default: derivedHome,
+		Strategy: ClearIdle, Cap: 10 * GiB, Busy: []string{"xcodebuild", "Xcode"},
+	})
 
 	lint := first(pathIf(tools, "BuildCache/home/golangci-lint"), pathIf(home, "Library/Caches/golangci-lint"))
 	add(Cache{Name: "golangci-lint", Path: lint, Strategy: GoBuild, Cap: 2 * GiB, Trim: GiB, MinAge: 2 * time.Hour})

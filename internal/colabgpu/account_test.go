@@ -105,6 +105,65 @@ func TestRefusedJobTakesWhicheverAccountFreesUp(t *testing.T) {
 	}
 }
 
+// Intent, a request of 2026-12-27: report a 412 refusal as this account already
+// holding a GPU, distinct from a 503 no free machine, and keep retrying on both
+// accounts.
+func TestRefusedJobSaysWhyEachAccountWasRefused(t *testing.T) {
+	const held, noMachine = "this account already holds a GPU", "no free machine"
+	for _, c := range []struct {
+		name, want, not string
+		refuse          func(t *testing.T, sessions1, sessions2 string)
+	}{
+		{"412", held, noMachine, func(t *testing.T, sessions1, sessions2 string) {
+			t.Setenv("FAKE_COLAB_LIMIT", "1")
+			full(t, sessions1)
+			full(t, sessions2)
+		}},
+		{"503", noMachine, held, func(t *testing.T, _, _ string) { t.Setenv("FAKE_COLAB_FULL", "L4") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tool, sessions, log := twoAccounts(t, "demo-44")
+			c.refuse(t, sessions, list2(tool))
+			said := &lockedBuffer{}
+			tool.Log = said
+			tool.Retry = 50 * time.Millisecond
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan error, 1)
+			job := trellisJob(t, "L4", false)
+			go func() { done <- tool.Run(ctx, job) }()
+			eventually(t, "a second round of asks", func() bool { return len(rented(t, tool, log)) >= 4 })
+			cancel()
+			<-done
+			if got := rented(t, tool, log); strings.Join(got[:4], ",") != "1,2,1,2" {
+				t.Errorf("asked accounts %q, want both in turn", got)
+			}
+			for _, line := range []string{"Colab account 1 grants no L4 now: " + c.want, "Colab account 2 grants no L4 now: " + c.want} {
+				if !strings.Contains(said.String(), line) {
+					t.Errorf("no %q in %s", line, said.String())
+				}
+			}
+			if strings.Contains(said.String(), c.not) {
+				t.Errorf("also said %q in %s", c.not, said.String())
+			}
+		})
+	}
+}
+
+// Standing ruling: work waiting for a Colab GPU retries every minute by default.
+func TestRefusedJobWaitsAMinuteByDefault(t *testing.T) {
+	tool, _, _ := twoAccounts(t, "demo-44")
+	t.Setenv("FAKE_COLAB_FULL", "L4")
+	said := &lockedBuffer{}
+	tool.Log = said
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	job := trellisJob(t, "L4", false)
+	go func() { done <- tool.Run(ctx, job) }()
+	eventually(t, "the wait", func() bool { return strings.Contains(said.String(), "asking again in 1 minutes") })
+	cancel()
+	<-done
+}
+
 func TestReuseReturnsToTheAccountHoldingTheWarmRuntime(t *testing.T) {
 	tool, sessions, log := twoAccounts(t, "demo-44")
 	t.Setenv("FAKE_COLAB_LIMIT", "1")
