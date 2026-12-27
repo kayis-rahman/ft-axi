@@ -169,11 +169,18 @@ func (t *Tool) take(ctx context.Context, owner string, job Job) (lane *Tool, s S
 		if !NoGPU(err) || ctx.Err() != nil {
 			break
 		}
-		if len(accounts) > 1 {
-			t.logf("Colab account %s grants no %s now", a.Account, cmp.Or(job.GPU, "L4"))
-		}
+		t.logf("Colab account %s grants no %s now: %s", a.Account, cmp.Or(job.GPU, "L4"), refusal(err))
 	}
 	return nil, Session{}, false, nil, err
+}
+
+// refusal says which of the two NoGPU answers err is. Colab's own words for a
+// 412 also allow a temporary usage limit; observed, it meant a held GPU.
+func refusal(err error) string {
+	if strings.Contains(err.Error(), "Allocation refused (precondition failed)") {
+		return "this account already holds a GPU"
+	}
+	return "no free machine"
 }
 
 // waitForRuntime is take that asks again every t.Retry for as long as Colab

@@ -1,15 +1,16 @@
 # Shared caches
 
-`bin/fm-cache` (also `ft-axi cache`) keeps every regenerable shared cache on a Mac or a Linux computer at one location that all shells, runners and tasks use, and under a size cap. This is the strict rule in `AGENTS.md`: a new tool that creates a cache registers it in `internal/cachetrim/catalog.go` and in the table below in the same change.
+`bin/fm-cache` (also `ft-axi cache`) keeps every regenerable shared cache on a Mac or a Linux computer at one location that all shells, runners and tasks use, and under a size cap. This is the strict rule in `AGENTS.md`: a new tool that creates a cache registers it in `internal/cachetrim/catalog.go` and in the table below in the same change. Where the settings file names extra drives, its one location is on one of them.
 
 ## Commands
 
-- `status`: print each managed cache, its location, its size and its cap. It reads only.
+- `status`: print each managed cache, its location, its size and its cap. A cache whose tool's default folder does not lead to that location reads `default not linked`. It reads only.
+- `link [--dry-run]`: on a Mac, make each such default folder a link to the location, first moving what it holds. It copies the files, swaps in the link and only then removes the old copy. A folder whose tool is seen running, or that already links somewhere else, is left as it is. pip runs under Python's process name, so it is not checked: what it writes during a move may be downloaded again. `--dry-run` changes nothing and must be spelled exactly.
 - `trim [--dry-run]`: trim caches over their cap, oldest entries first. `--dry-run` prints what would be removed and deletes nothing; it must be spelled exactly. The hourly launch job runs `trim`.
 - `install` / `uninstall`: load or remove the launchd job `com.fleet-tools.cache-trim`, which runs `trim` every hour and logs to `~/Library/Logs/fm-cache.log`. `install` refuses a task worktree: build and install `ft-axi` from the kept checkout (`docs/install.md`), then run `ft-axi cache install`.
 - `plist`: print the launchd job, or on Linux the systemd units.
 
-On Linux there is also `setup`, `trim --home` and `status --home`, and the timer is systemd's; see [On Linux](#on-linux).
+On Linux `setup` links the folders instead of `link`; `trim --home` and `status --home` are there too, and the timer is systemd's; see [On Linux](#on-linux).
 
 ## One location each
 
@@ -19,6 +20,7 @@ The [settings file](settings.md) may name two extra drives, written `<work>` and
 - npm: every shell uses `npm_config_cache=<tools>/offload/npm`, the target of the kept link `~/.npm`.
 - Homebrew: `HOMEBREW_CACHE` names `<tools>/offload/homebrew-cache`, the target of `~/Library/Caches/Homebrew`.
 - Gradle: `GRADLE_USER_HOME` names `<tools>/offload/gradle`, the target of `~/.gradle`.
+- pip, uv, CocoaPods and DerivedData take no shell setting, so every shell, runner and launch job uses the tool's default folder, and `ft-axi cache link` makes that folder a link: `~/Library/Caches/pip` to `<tools>/offload/pip-cache`, `~/Library/Caches/CocoaPods` to `<tools>/offload/cocoapods-cache`, `~/.cache/uv` to `<work>/offload/dot-cache/uv` and `~/Library/Developer/Xcode/DerivedData` to `<work>/Xcode/DerivedData`. Where Xcode's derived data location is set, it names the same folder.
 
 A Mac with no such drive keeps its caches on the internal disk in the standard per-user folders. The catalog resolves those paths when a drive is not named or not mounted, so the same tool and timer apply there.
 
@@ -35,6 +37,10 @@ A Mac with no such drive keeps its caches on the internal disk in the standard p
 | `clang` | `<work>/offload/clang-cache/ModuleCache` | `entries` | 3 GB | 1.5 GB |
 | `node` | `<work>/tmp/node-compile-cache` | `files` | 2 GB | 1 GB |
 | `pnpm` | `<work>/offload/.pnpm-store` | `files` | 3 GB | 1.5 GB |
+| `pip` | `<tools>/offload/pip-cache` | `files` | 2 GB | 1 GB |
+| `uv` | `<work>/offload/dot-cache/uv` | `clear-when-idle` | 3 GB | empty |
+| `cocoapods` | `<tools>/offload/cocoapods-cache` | `clear-when-idle` | 3 GB | empty |
+| `derived-data` | `<work>/Xcode/DerivedData` | `clear-when-idle` | 10 GB | empty |
 | `golangci-lint` | `<tools>/BuildCache/home/golangci-lint` | `go-build` | 2 GB | 1 GB |
 | `playwright` | `<tools>/BuildCache/home/ms-playwright` | `entries` | 2 GB | 1 GB |
 | `remotion` | `<tools>/BuildCache/home/remotion-chrome` | `entries` | 2 GB | 1 GB |
@@ -48,6 +54,8 @@ A Mac with no such drive keeps its caches on the internal disk in the standard p
 
 GB means the unit `du -sh` prints (powers of 1024).
 
+Clearing `derived-data` removes Xcode's build products, logs and test results there, so keep a result that must last somewhere else.
+
 ## How a trim works
 
 - **`go-build`**: copies the Go command's own trim. When the cache is over its ceiling, it removes the oldest entries first until the cache is under its trim level. It touches only files ending `-a` or `-d` inside the 256 two-digit hex folders; `README`, `trim.txt` and anything else is never touched. It never calls `go clean -cache`. Go refreshes an entry's modification time on use at most once an hour, so the 2-hour minimum age (Go's 1-hour margin plus the promised hour) leaves any entry used in the last hour alone. `golangci-lint` uses the same cache layout.
@@ -60,14 +68,14 @@ The timer never waits for an idle gap for the Go build cache, and it never chang
 ## Adding a new cache
 
 1. Choose one location for every shell, runner and task, and make `~/.zshenv`, the runner settings and any default link name that same folder. Never split a cache across two paths.
-2. Add an entry to `For` in `internal/cachetrim/catalog.go` with its path (the downloads only, never a folder that also holds settings), strategy, ceiling, trim level, minimum age or busy process names. Add it to the table above.
+2. Add an entry to `For` in `internal/cachetrim/catalog.go` with its path (the downloads only, never a folder that also holds settings), strategy, ceiling, trim level, minimum age or busy process names. If the tool finds its cache by itself, with no setting that names the path, give its default folder as `Default`, so `link` sets it up and `status` shows when it is not. Add it to the table above.
 A cache for a Linux computer goes in `linuxCaches` in `internal/cachetrim/linux.go` instead, and in the table under [On Linux](#on-linux).
-3. Run `go test ./...` (the catalog test requires a name, path, cap and valid rule for every entry).
-4. Install `ft-axi` from the kept checkout and load the timer: `go run ./cmd/ft-axi install`, then `ft-axi cache install`. Check `ft-axi cache status` and `ft-axi cache trim --dry-run`.
+3. Run `go test ./...` (the catalog tests require a name, path, cap and valid rule for every entry, and a path on a drive when both drives are there).
+4. Install `ft-axi` from the kept checkout and load the timer: `go run ./cmd/ft-axi install`, then `ft-axi cache install`. Run `ft-axi cache link --dry-run`, then `ft-axi cache link`, and check `ft-axi cache status` and `ft-axi cache trim --dry-run`.
 
 ## A Mac with no extra drive
 
-Caches stay on its internal disk, each in its tool's standard per-user folder. No shell setting moves them. In a checkout run `go run ./cmd/ft-axi install --unsigned` (no certificate or keychain; `docs/install.md`), then `ft-axi cache install`, and use `ft-axi cache status` to see the folders. Run `install` again after an update; the timer then runs the new program.
+Caches stay on its internal disk, each in its tool's standard per-user folder. No shell setting moves them, and `link` has nothing to do there. In a checkout run `go run ./cmd/ft-axi install --unsigned` (no certificate or keychain; `docs/install.md`), then `ft-axi cache install`, and use `ft-axi cache status` to see the folders. Run `install` again after an update; the timer then runs the new program.
 
 The caches in the table above keep their rules and limits, at these folders:
 
@@ -83,17 +91,12 @@ The caches in the table above keep their rules and limits, at these folders:
 | `cargo` | `~/.cargo/registry` |
 | `gradle`, `gradle-dists`, `gradle-jdks` | `~/.gradle/caches`, `~/.gradle/wrapper/dists`, `~/.gradle/jdks` |
 | `m2`, `nuget` | `~/.m2/repository`, `~/.nuget/packages` |
+| `pip` | `~/Library/Caches/pip` |
+| `uv` | `~/.cache/uv` |
+| `cocoapods` | `~/Library/Caches/CocoaPods` |
+| `derived-data` | `~/Library/Developer/Xcode/DerivedData` |
 
-These have a rule only on a Mac without the extra drives, because no location for them on those drives is set yet:
-
-| Cache | Location | Rule | Ceiling | Trimmed to |
-|---|---|---|---|---|
-| `pip` | `~/Library/Caches/pip` | `files` | 2 GB | 1 GB |
-| `uv` | `~/.cache/uv` | `clear-when-idle` | 3 GB | empty |
-| `cocoapods` | `~/Library/Caches/CocoaPods` | `clear-when-idle` | 3 GB | empty |
-| `derived-data` | `~/Library/Developer/Xcode/DerivedData` | `clear-when-idle` | 10 GB | empty |
-
-Clearing `derived-data` removes Xcode's build products, logs and test results there, so keep a result that must last somewhere else. A cache created on such a Mac in another folder is added to the catalog the same way.
+A cache created on such a Mac in another folder is added to the catalog the same way.
 
 ## On Linux
 
