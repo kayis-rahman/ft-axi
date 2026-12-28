@@ -79,9 +79,15 @@ func For(l Layout) []Cache {
 	// Where a drive is used, the shell's settings and the default links must name
 	// these same folders. Go refreshes an entry's modification time on use at most once an hour, so
 	// a two-hour minimum age keeps anything used in the last hour.
+	goCap, goTrim := 25*GiB, 15*GiB
+	if work == "" && tools == "" {
+		// The internal disk has less room to spare, and a lower cap costs only
+		// some recompiles.
+		goCap, goTrim = 8*GiB, 4*GiB
+	}
 	add(Cache{
 		Name: "go-build", Path: first(pathIf(work, "cache/go-build"), pathIf(home, "Library/Caches/go-build")),
-		Strategy: GoBuild, Cap: 25 * GiB, Trim: 15 * GiB, MinAge: 2 * time.Hour,
+		Strategy: GoBuild, Cap: goCap, Trim: goTrim, MinAge: 2 * time.Hour,
 	})
 	goMod := first(pathIf(work, "cache/go-mod"), pathIf(home, "go/pkg/mod"))
 	add(Cache{

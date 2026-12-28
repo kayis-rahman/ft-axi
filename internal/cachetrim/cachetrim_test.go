@@ -265,6 +265,25 @@ func TestCatalogWithoutExtraDrivesUsesStandardFolders(t *testing.T) {
 	}
 }
 
+// Intent: the internal disk has less room to spare than an extra drive, so only
+// a Mac with neither drive gets the smaller Go build cache.
+func TestCatalogGoBuildLimitsFollowExtraDrives(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		layout    Layout
+		cap, trim int64
+	}{
+		{"no extra drive", Layout{Home: "/Users/example"}, 8 * GiB, 4 * GiB},
+		{"work drive", Layout{Home: "/Users/example", WorkDrive: "/Volumes/work"}, 25 * GiB, 15 * GiB},
+		{"tools drive", Layout{Home: "/Users/example", ToolsDrive: "/Volumes/tools"}, 25 * GiB, 15 * GiB},
+	} {
+		c := For(tc.layout)[0]
+		if c.Name != "go-build" || c.Cap != tc.cap || c.Trim != tc.trim {
+			t.Errorf("%s: %s cap %d trim %d, want go-build %d and %d", tc.name, c.Name, c.Cap, c.Trim, tc.cap, tc.trim)
+		}
+	}
+}
+
 func TestMeasureReadsZeroForMissing(t *testing.T) {
 	root := t.TempDir()
 	size, ok, err := Measure(Cache{Path: filepath.Join(root, "missing")})
