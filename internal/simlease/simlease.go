@@ -96,6 +96,11 @@ func Using(commands []string, d Device) string {
 // System is what a lease reads from and does to the Mac.
 type System interface {
 	Devices(context.Context) ([]Device, error)
+	// AllDevices includes those whose runtime is no longer available.
+	AllDevices(context.Context) ([]Device, error)
+	Runtimes(context.Context) ([]Runtime, error)
+	Create(ctx context.Context, name, typeID, runtimeID string) (udid string, err error)
+	Delete(ctx context.Context, udid string) error
 	Shutdown(ctx context.Context, udid string) error
 	Commands(context.Context) ([]string, error)
 }
@@ -108,6 +113,43 @@ func (Mac) Devices(ctx context.Context) ([]Device, error) {
 		return nil, fmt.Errorf("simctl list: %w", err)
 	}
 	return ParseDevices(out)
+}
+
+func (Mac) AllDevices(ctx context.Context) ([]Device, error) {
+	out, err := exec.CommandContext(ctx, "xcrun", "simctl", "list", "devices", "-j").Output()
+	if err != nil {
+		return nil, fmt.Errorf("simctl list: %w", err)
+	}
+	return ParseDevices(out)
+}
+
+func (Mac) Runtimes(ctx context.Context) ([]Runtime, error) {
+	out, err := exec.CommandContext(ctx, "xcrun", "simctl", "list", "runtimes", "-j").Output()
+	if err != nil {
+		return nil, fmt.Errorf("simctl list runtimes: %w", err)
+	}
+	return ParseRuntimes(out)
+}
+
+func (Mac) Create(ctx context.Context, name, typeID, runtimeID string) (string, error) {
+	out, err := exec.CommandContext(ctx, "xcrun", "simctl", "create", name, typeID, runtimeID).Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			// Not wrapped: simctl's status is not the command's.
+			return "", fmt.Errorf("simctl create: %v: %s", err, exit.Stderr)
+		}
+		return "", fmt.Errorf("simctl create: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func (Mac) Delete(ctx context.Context, udid string) error {
+	out, err := exec.CommandContext(ctx, "xcrun", "simctl", "delete", udid).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("simctl delete: %v: %s", err, out)
+	}
+	return nil
 }
 
 func (Mac) Shutdown(ctx context.Context, udid string) error {
@@ -414,6 +456,70 @@ func (l Lease) clear(ctx context.Context, keep Device) error {
 	}
 }
 
+// acquire waits in line for the lease and records who holds it. release gives
+// it up.
+func (l Lease) acquire(ctx context.Context, d Device, argv []string) (release func(), err error) {
+	f, err := l.open()
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			f.Close()
+		}
+	}()
+	ticket, path, err := l.join(d, argv)
+	if err != nil {
+		return nil, err
+	}
+	defer ticket.Close()
+	defer removeIfExists(path)
+	if err := l.await(ctx, f, path, d); err != nil {
+		return nil, err
+	}
+	dir, _ := os.Getwd()
+	if err := f.Truncate(0); err != nil {
+		return nil, err
+	}
+	if _, err := f.WriteAt(fmt.Appendf(nil, "pid %d on %s in %s: %.2000s", os.Getpid(), d.Name, dir, strings.Join(argv, " ")), 0); err != nil {
+		return nil, err
+	}
+	return func() { f.Close() }, nil
+}
+
+// command is argv as the lease's holder runs it.
+func (l Lease) command(ctx context.Context, udid string, argv []string) (*exec.Cmd, error) {
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Env = append(os.Environ(), HeldEnv+"="+udid)
+	if !l.Admitted && l.Self != "" {
+		dir, err := l.standIn()
+		if err != nil {
+			return nil, err
+		}
+		// The later PATH wins over the one in os.Environ.
+		cmd.Env = append(cmd.Env, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	return cmd, nil
+}
+
+// forward runs cmd to its end, passing on the signals this process gets.
+func forward(cmd *exec.Cmd, signals <-chan os.Signal) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	for {
+		select {
+		case s := <-signals:
+			_ = cmd.Process.Signal(s) // fails only when the command has already exited
+		case err := <-done:
+			return err
+		}
+	}
+}
+
 // Run holds the Mac's one simulator lease while argv runs on the device, waiting
 // for any other holder first, and shuts down other booted iOS simulators before
 // starting. Afterwards it shuts the device down only if it was not booted when
@@ -427,36 +533,24 @@ func (l Lease) Run(ctx context.Context, id string, argv []string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	cmd.Env = append(os.Environ(), HeldEnv+"="+d.UDID)
 	if l.Held == d.UDID {
+		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		cmd.Env = append(os.Environ(), HeldEnv+"="+d.UDID)
 		return cmd.Run()
 	}
 	// Waiting here would wait for this process's own lease for ever.
 	if l.Held != "" {
 		return fmt.Errorf("already inside a run on %s; finish it before using %s, one simulator at a time", l.Held, d.Name)
 	}
-	f, err := l.open()
+	release, err := l.acquire(ctx, d, argv)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	ticket, path, err := l.join(d, argv)
-	if err != nil {
-		return err
-	}
-	defer ticket.Close()
-	defer removeIfExists(path)
-	if err := l.await(ctx, f, path, d); err != nil {
-		return err
-	}
-	dir, _ := os.Getwd()
-	if err := f.Truncate(0); err != nil {
-		return err
-	}
-	if _, err := f.WriteAt(fmt.Appendf(nil, "pid %d on %s in %s: %.2000s", os.Getpid(), d.Name, dir, strings.Join(argv, " ")), 0); err != nil {
-		return err
+	defer release()
+	// A leftover that cannot be deleted now keeps its record, and fails no run.
+	if _, err := l.Sweep(ctx); err != nil {
+		fmt.Fprintf(l.Log, "fm-sim: a leftover temporary simulator stays: %v\n", err)
 	}
 	// Before the signals are caught, so that an interrupted wait just ends.
 	if d.IOS {
@@ -470,32 +564,15 @@ func (l Lease) Run(ctx context.Context, id string, argv []string) error {
 		return err
 	}
 
-	if !l.Admitted && l.Self != "" {
-		dir, err := l.standIn()
-		if err != nil {
-			return err
-		}
-		// The later PATH wins over the one in os.Environ.
-		cmd.Env = append(cmd.Env, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd, err := l.command(ctx, d.UDID, argv)
+	if err != nil {
+		return err
 	}
 	// Catch the signals that would end this process before it shuts down.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(signals)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	var runErr error
-	for waiting := true; waiting; {
-		select {
-		case s := <-signals:
-			_ = cmd.Process.Signal(s) // fails only when the command has already exited
-		case runErr = <-done:
-			waiting = false
-		}
-	}
+	runErr := forward(cmd, signals)
 	if before.booted() {
 		fmt.Fprintf(l.Log, "fm-sim: left %s booted, it was booted before this run\n", d.Name)
 		return runErr
