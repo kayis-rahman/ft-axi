@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kayis-rahman/ft-axi/internal/axi"
+	"github.com/kayis-rahman/ft-axi/internal/invocation"
 	"github.com/kayis-rahman/ft-axi/internal/simlease"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
 )
@@ -34,13 +35,22 @@ var Spec = axi.Tool{
 			Flags: []axi.Flag{deviceFlag,
 				{Name: "urgent", Def: false, Help: "take the lease before every run that is not urgent"}},
 			Examples: []string{"{} run -- xcodebuild test -scheme App", "{} run --device \"iPad Pro 13-inch\" --urgent -- make ui-test"}},
+		{Name: "temp", Args: "<command> [args...]", Min: 1, Max: -1, Passthrough: true,
+			Summary: "take the lease as run does, make an iPad on an installed iOS runtime, run the command,\nthen delete the iPad, whether the command succeeds, fails or is stopped. The command finds\nits udid in FM_SIM_UDID and in place of {udid} in its words. The iPad is not booted for it.\nIf this run is killed outright, the next run or sweep deletes it.",
+			Flags: []axi.Flag{
+				{Name: "type", Value: "<name|id>", Def: "", Help: "iPad model, as simctl names it (default: the newest)"},
+				{Name: "urgent", Def: false, Help: "take the lease before every run that is not urgent"}},
+			Examples: []string{"{} temp -- xcodebuild test -scheme App -destination id={udid}",
+				"{} temp --type \"iPad (A16)\" -- make ui-test"}},
+		{Name: "sweep", Summary: "delete the temporary iPads whose temp run died before deleting them; no other simulator\nis ever deleted", Examples: []string{"{} sweep"}},
 		{Name: "shutdown", Summary: "shut the device down only if no run holds the lease and no xcodebuild is using it",
 			Flags: []axi.Flag{deviceFlag}, Examples: []string{"{} shutdown"}},
 		{Name: "status", Summary: "show who holds the lease and uses the device; changes nothing",
 			Flags:    []axi.Flag{deviceFlag, {Name: "full", Def: false, Help: "show long command lines whole"}},
 			Examples: []string{"{} status", "{} status --full"}},
 	},
-	Notes: `The lease covers every device: run anything on any simulator through {} run.
+	Notes: `The lease covers every device: run anything on any simulator through {} run
+or {} temp.
 The device defaults to "iPhone 18 Pro". Put infinitary-load-axi run outside:
   infinitary-load-axi run ... -- {} run -- <command>
 so the lease is taken only once the heavy run has started. Outside such a run,
@@ -111,15 +121,32 @@ func run(ctx context.Context, call *axi.Call, out io.Writer) error {
 	if call.Command.Name == "shutdown" {
 		log = &said
 	}
-	l, err := lease(call.Command.Name == "run" && call.Bool("urgent"), log)
+	name := call.Command.Name
+	l, err := lease((name == "run" || name == "temp") && call.Bool("urgent"), log)
 	if err != nil {
 		return err
 	}
-	device := call.String("device")
+	var device string
+	if name != "temp" && name != "sweep" {
+		device = call.String("device")
+	}
 	var d toon.Doc
-	switch call.Command.Name {
+	switch name {
 	case "run":
 		return l.Run(ctx, device, call.Args)
+	case "temp":
+		return l.Temp(ctx, call.String("type"), call.Args, func() error { return registerSweep(ctx) })
+	case "sweep":
+		swept, err := l.Sweep(ctx)
+		if err != nil {
+			return err
+		}
+		d.Field("count", len(swept))
+		if len(swept) > 0 {
+			d.List("deleted", swept...)
+		} else {
+			d.Field("result", "no temporary simulator was left behind (no-op)")
+		}
 	case "shutdown":
 		if err := l.Shutdown(ctx, device); err != nil {
 			return err
@@ -156,6 +183,30 @@ func run(ctx context.Context, call *axi.Call, out io.Writer) error {
 		}
 	}
 	fmt.Fprint(out, d.String())
+	return nil
+}
+
+const stopsTool = "infinitary-stops-axi"
+
+// registerSweep has a task's close delete what a killed temp run left, where the
+// app that runs tasks is there to ask. Without it, the next run still does.
+func registerSweep(ctx context.Context) error {
+	if _, err := exec.LookPath(stopsTool); err != nil {
+		return nil
+	}
+	exe, words, err := invocation.Command()
+	if err != nil {
+		return fmt.Errorf("task-close stop not registered: %w", err)
+	}
+	command := "'" + strings.ReplaceAll(exe, "'", `'\''`) + "'"
+	for _, word := range words {
+		command += " " + word
+	}
+	command += " sweep"
+	out, err := exec.CommandContext(ctx, stopsTool, "add", "--label", "delete leftover temporary simulators", command).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("task-close stop not registered (%v %s); if this run is killed, run: %s", err, strings.TrimSpace(string(out)), command)
+	}
 	return nil
 }
 

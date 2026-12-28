@@ -22,7 +22,7 @@ const (
 	pad   = "FF9486B5-CAB7-4C64-AAA8-21F0D1B98856"
 )
 
-// fakeMac stands in for simctl and ps. The device list is a real one; a command
+// fakeMac stands in for simctl and ps. The device and runtime lists are real; a command
 // under a lease "boots" a device by creating the file boot names.
 type fakeMac struct {
 	devices []Device
@@ -30,6 +30,13 @@ type fakeMac struct {
 	mu      sync.Mutex
 	ps      []string
 	shut    []string
+
+	runtimes              []Runtime
+	made                  []Device
+	deleted               []string
+	madeType, madeRuntime string
+	creating              func() error // what happens while simctl makes one
+	deleteErr             error
 }
 
 func newMac(t *testing.T) *fakeMac {
@@ -45,12 +52,52 @@ func newMac(t *testing.T) *fakeMac {
 	for i := range all {
 		all[i].State = "Shutdown"
 	}
-	return &fakeMac{devices: all, dir: t.TempDir()}
+	b, err = os.ReadFile("testdata/runtimes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtimes, err := ParseRuntimes(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fakeMac{devices: all, dir: t.TempDir(), runtimes: runtimes}
+}
+
+func (m *fakeMac) AllDevices(ctx context.Context) ([]Device, error) { return m.Devices(ctx) }
+
+func (m *fakeMac) Runtimes(context.Context) ([]Runtime, error) { return m.runtimes, nil }
+
+func (m *fakeMac) Create(_ context.Context, name, typeID, runtimeID string) (string, error) {
+	m.mu.Lock()
+	d := Device{UDID: fmt.Sprintf("00000000-0000-4000-8000-%012d", len(m.made)+1), Name: name, State: "Shutdown", IOS: true}
+	m.devices = append(m.devices, d)
+	m.made = append(m.made, d)
+	m.madeType, m.madeRuntime = typeID, runtimeID
+	m.mu.Unlock()
+	if m.creating != nil {
+		if err := m.creating(); err != nil {
+			return "", err
+		}
+	}
+	return d.UDID, nil
+}
+
+func (m *fakeMac) Delete(_ context.Context, udid string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.deleteErr != nil {
+		return m.deleteErr
+	}
+	m.deleted = append(m.deleted, udid)
+	m.devices = slices.DeleteFunc(m.devices, func(d Device) bool { return d.UDID == udid })
+	return nil
 }
 
 func (m *fakeMac) boot(udid string) string { return filepath.Join(m.dir, udid) }
 
 func (m *fakeMac) Devices(context.Context) ([]Device, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	all := slices.Clone(m.devices)
 	for i := range all {
 		if exists(m.boot(all[i].UDID)) {
