@@ -236,6 +236,10 @@ func TestOldTemporaryFilesGoAndVideosMove(t *testing.T) {
 	opt.Now = later.Add(48 * time.Hour) // four days
 	touch(t, fresh, 0)                  // written 2 days before this clock
 	opt.TempAge, opt.BuildIdle = 72*time.Hour, 24*time.Hour
+	// A registered cache that lives in tmp is left to its own size cap.
+	shared := filepath.Join(d.Temp, "node-compile-cache")
+	touch(t, write(t, filepath.Join(shared, "v/entry"), 1), 90*time.Hour)
+	opt.Caches = []cachetrim.Cache{{Name: "node", Path: shared}}
 	mustRun(t, opt)
 
 	for _, gone := range []string{oldDir, oldFile, take, loose, build} {
@@ -245,6 +249,9 @@ func TestOldTemporaryFilesGoAndVideosMove(t *testing.T) {
 	}
 	if !there(fresh) {
 		t.Error("a file two days old went")
+	}
+	if !there(filepath.Join(shared, "v/entry")) {
+		t.Error("a registered cache went with the temporary files")
 	}
 	for path, size := range map[string]int64{
 		"Archive/temp-videos/shoot/takes/one.MP4":   7,

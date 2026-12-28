@@ -76,7 +76,7 @@ The timer never waits for an idle gap for the Go build cache, and it never chang
 Three keys in the settings file's `cache` section turn these on. Each is off when absent. `trim` applies them after the size caps, and `trim --dry-run` lists what they would delete.
 
 - `build_unused_hours`: a folder under `BuildCache/` on either drive is deleted once its task is done or dropped, and after this many hours with no file in it written, even while the task is open. A folder is matched to a task by its name, the task's id or key, in the Infinitary app's record, which is only read. Where that record cannot be read, only the unused rule applies and the run says so. `BuildCache/home` and links are never touched.
-- `temp_days`: a file or folder directly in `<work>/tmp` that has not been written for this many days is deleted.
+- `temp_days`: a file or folder directly in `<work>/tmp` that has not been written for this many days is deleted. A cache from the list above that lives there, such as `node-compile-cache`, stays under its own size cap instead.
 - `free_floor_gb`: while a drive has less than this free, build folders that have rested for an hour go, oldest first, then each cache on that drive is trimmed to its "trimmed to" level (a whole-cache one is emptied) until the space is back. A macOS notification says what was deleted, or that nothing more is safe to delete, which is repeated at most once a day. `notice` prints each once, for something else to pass on.
 
 Nothing is deleted that a program has open, works in, runs from or names on its command line, nor a folder with a volume mounted inside or an attached disk image's file. If what programs hold cannot be read, nothing is deleted.

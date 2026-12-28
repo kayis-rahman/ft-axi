@@ -277,13 +277,24 @@ func (r *run) temp() error {
 				r.Kept = append(r.Kept, fmt.Sprintf("%s: %v", path, err))
 				continue
 			}
-			if t.recent || use.Holds(path) {
+			if t.recent || use.Holds(path) || r.holdsCache(path) {
 				continue
 			}
 			errs = append(errs, r.delete(d.Root, filepath.Join("temp-videos", e.Name()), path, t, Old))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// holdsCache reports whether a registered cache is path or lives inside it.
+// The cache's own size cap looks after it, and its root folder stays.
+func (r *run) holdsCache(path string) bool {
+	for _, c := range r.Caches {
+		if real, err := filepath.EvalSymlinks(c.Path); err == nil && (real == path || within(path, real)) {
+			return true
+		}
+	}
+	return false
 }
 
 // low lists the drives under the floor. A dry run counts what it would free.
