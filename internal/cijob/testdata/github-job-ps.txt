@@ -1,0 +1,7 @@
+    1     0 /sbin/launchd
+23110     1 /Users/example/.local/bin/runner-pool mac-pool --config /Users/example/.config/runner-pool/mac-pool.toml --apply
+ 9474 23110 /bin/bash /Users/example/ci-pool/jobs/job-1798479120-23110-139/runner/run.sh --jitconfig JIT
+ 9483  9474 /bin/bash /Users/example/ci-pool/jobs/job-1798479120-23110-139/runner/run-helper.sh --jitconfig JIT
+ 9491  9483 /Users/example/ci-pool/jobs/job-1798479120-23110-139/runner/bin/Runner.Listener run --jitconfig JIT
+10605  9491 /Users/example/ci-pool/jobs/job-1798479120-23110-139/runner/bin/Runner.Worker spawnclient 151 154
+12794 10605 /bin/bash -e /Users/example/ci-pool/jobs/job-1798479120-23110-139/runner/_work/_temp/7155d41d-fe26-477d-b2cd-6a4bdffeb95b.sh
