@@ -1,6 +1,6 @@
 ---
 name: ft-axi
-description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, timers, cache trimming, reports and app release numbers. Cache trimming also runs on Linux. Use it for any of those on a Mac."
+description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, timers, cache trimming, reports, app release numbers and CI checks. Cache trimming also runs on Linux. Use it for any of those on a Mac."
 ---
 
 # ft-axi
@@ -145,6 +145,13 @@ Give an app's builds one version and build number on iOS and Android, check them
 - `ft-axi release check [flags]`: refuse a build number not above each store's highest, a released version and a change without a note
 - `ft-axi release set-xcode-number [flags]`: set an Xcode Cloud product's next build number to the commit's, before its build is started
 - `ft-axi release notes [flags]`: gather the change notes by epic
+
+## ci
+
+Show what CI waits for and the free quota left, why a pull request check ran where it did, and the failing lines of its log. It reads only.
+
+- `ft-axi ci why <pr> [check] [flags]`: say where each check of a pull request ran and what decided it; name a check for its whole rule
+- `ft-axi ci logs <pr> [check] [flags]`: show only the failing lines of a pull request's failed checks, from GitHub or CircleCI
 
 ## install
 

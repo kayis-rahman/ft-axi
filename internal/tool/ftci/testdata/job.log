@@ -1,0 +1,23 @@
+2026-12-27T03:17:05.5249720Z ##[group]GITHUB_TOKEN Permissions
+2026-12-27T03:17:05.5250980Z Contents: read
+2026-12-27T03:17:05.5251250Z Metadata: read
+2026-12-27T03:17:05.5251540Z ##[endgroup]
+2026-12-27T03:17:12.1464140Z ##[group]Run go -C tools/platform-build vet ./...
+2026-12-27T03:17:12.1464370Z [36;1mgo -C tools/platform-build vet ./...[0m
+2026-12-27T03:17:12.1464530Z [36;1mgo -C tools/platform-build test -count=1 ./...[0m
+2026-12-27T03:17:12.1511370Z shell: /bin/bash -e {0}
+2026-12-27T03:17:12.1511530Z env:
+2026-12-27T03:17:12.1511810Z   JOBS: 4
+2026-12-27T03:17:12.1512060Z   GODOT_IOS_TEMPLATE_DIR: /Users/builder/.mac-pool/export_templates/4.7.2.stable.slim-ios
+2026-12-27T03:17:12.1512330Z ##[endgroup]
+2026-12-27T03:17:12.8457070Z --- FAIL: TestMacEnvHelper (0.05s)
+2026-12-27T03:17:12.8457450Z     --- FAIL: TestMacEnvHelper/fails_fast_on_unmounted_drive_with_real_router (0.01s)
+2026-12-27T03:17:12.8458200Z         mac_env_test.go:174: unexpected error output: 2026-12-27T03:17:12Z error: invalid pool configuration: not valid pool TOML
+2026-12-27T03:17:12.8479050Z platform-build: the cached slim ios template does not match this checkout; building it in /Volumes/Work/cache/ci-pool/jobs/job-1798341416-9087-55/tmp/TestChangedPinBuildsInsideTheJobFolder1917183685/003/slim-ios
+2026-12-27T03:17:12.8479810Z FAIL
+2026-12-27T03:17:12.8480040Z FAIL	github.com/example/game/tools/platform-build	0.294s
+2026-12-27T03:17:12.8480290Z FAIL
+2026-12-27T03:17:12.8559130Z ##[error]Process completed with exit code 1.
+2026-12-27T03:17:12.8623070Z Post job cleanup.
+2026-12-27T03:17:13.2618790Z Cleaning up orphan processes
+2026-12-27T03:17:14.1082650Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

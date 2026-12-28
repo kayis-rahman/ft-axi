@@ -14,6 +14,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's and Google Play's nightly and production versions |
 | `ft-axi flow` | keeps the Google Flow credit balance you saw for an account; it opens no browser |
 | `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload, sets Xcode Cloud's next build number and gathers release notes ([docs/release.md](docs/release.md)) |
+| `ft-axi ci` | shows the jobs waiting for a runner and the free CI quota left, why a pull request check ran where it did, and the failing lines of its log ([docs/ci.md](docs/ci.md)) |
 | `ft-axi stats` | token and review figures for agent tasks |
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
@@ -46,11 +47,12 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 | `timer nightly`, `timer testlab` | `gh`, signed in, and their settings sections |
 | `timer stores` | `asc` for the App Store, and a `stores` section |
 | `release` | Git; `set-xcode-number` also needs [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). It also runs in CI without installing ([docs/release.md](docs/release.md)) |
+| `ci` | `gh`, signed in; `circleci`, signed in, for CircleCI; a `ci` settings section for the bare view |
 
 ## More docs
 
 - [Installing](docs/install.md) and [settings](docs/settings.md)
-- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md)
+- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md)
 - Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md)
 - [Programs left running from a build folder](docs/stop-folder.md)
 - [Contributing](CONTRIBUTING.md): report issues and send pull requests

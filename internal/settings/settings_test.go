@@ -34,6 +34,7 @@ var loaders = map[string]func() error{
 	"testlab": func() error { _, err := settings.LoadTestlab(); return err },
 	"chat":    func() error { _, err := settings.LoadChat(); return err },
 	"stores":  func() error { _, err := settings.LoadStores(); return err },
+	"ci":      func() error { _, err := settings.LoadCI(); return err },
 }
 
 // Intent: a timer or tool with no settings fails loudly, never runs on nothing.
@@ -62,6 +63,9 @@ func TestUnusableSettingsAreAnError(t *testing.T) {
 		"no time zone":   {"nightly", `{"nightly":{"github_owner":"example","jobs":[{"repo":"a","workflow":"ci.yml"}]}}`},
 		"a day missing":  {"testlab", `{"testlab":{"github_owner":"example","rotation":{"sunday":"a"}}}`},
 		"no small build": {"chat", `{"chat":{"model":"m","loaded_mib":1,"builds":[{"min_gpu_mib":20000,"context":1,"files":["https://models.example/m"]}]}}`},
+		"no repos":       {"ci", `{"ci":{"github_owner":"example","repos":[]}}`},
+		"no owner":       {"ci", `{"ci":{"repos":["a"]}}`},
+		"reset day 31":   {"ci", `{"ci":{"github_owner":"example","repos":["a"],"circleci":{"org_id":"x","credits":1,"reset_day":31}}}`},
 		"shared port":    {"browser", `{"browser":{"profiles":{"a":{"port":9301},"b":{"port":9301}}}}`},
 		"shared label":   {"browser", `{"browser":{"profiles":{"a":{"port":1,"label":"x","colour":"#000001"},"b":{"port":2,"label":"x","colour":"#000002"}}}}`},
 		"shared colour":  {"browser", `{"browser":{"profiles":{"a":{"port":1,"label":"x","colour":"#000001"},"b":{"port":2,"label":"y","colour":"#000001"}}}}`},

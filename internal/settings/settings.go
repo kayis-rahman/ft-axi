@@ -27,6 +27,7 @@ type Settings struct {
 	Testlab *Testlab `json:"testlab,omitempty"`
 	Chat    *Chat    `json:"chat,omitempty"`
 	Stores  *Stores  `json:"stores,omitempty"`
+	CI      *CI      `json:"ci,omitempty"`
 	Guard   Guard    `json:"guard"`
 }
 
@@ -138,6 +139,24 @@ type App struct {
 	ItchURL string `json:"itch_url,omitempty"`
 	// TapTapID is the number in the game's taptap.io address.
 	TapTapID string `json:"taptap_id,omitempty"`
+}
+
+// CI names the repositories whose checks `ci` reads and the free plans it counts.
+type CI struct {
+	GitHubOwner string   `json:"github_owner"`
+	Repos       []string `json:"repos"`
+	// GitHubMinutes is the plan's included Actions minutes a calendar month,
+	// in Linux minutes. 0 leaves GitHub's quota out.
+	GitHubMinutes int       `json:"github_minutes,omitempty"`
+	CircleCI      *CircleCI `json:"circleci,omitempty"`
+}
+
+// CircleCI is the CircleCI plan whose credits are counted.
+type CircleCI struct {
+	OrgID   string `json:"org_id"`
+	Credits int    `json:"credits"`
+	// ResetDay is the day of the month, UTC, the credits renew on.
+	ResetDay int `json:"reset_day"`
 }
 
 // Guard holds the guard's optional rules.
@@ -336,6 +355,29 @@ func LoadChat() (*Chat, error) {
 	// Without one, a small GPU would be rented and then have nothing to serve.
 	if smallest != 0 {
 		return nil, errors.New("one chat build needs min_gpu_mib 0")
+	}
+	return c, nil
+}
+
+// LoadCI returns the ci section.
+func LoadCI() (*CI, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	c := s.CI
+	if c == nil || len(c.Repos) == 0 {
+		return nil, missing("ci")
+	}
+	if c.GitHubOwner == "" {
+		return nil, errors.New("ci needs github_owner")
+	}
+	if slices.Contains(c.Repos, "") || c.GitHubMinutes < 0 {
+		return nil, errors.New("ci repos are names, and github_minutes is not negative")
+	}
+	// A day past the 28th is not in every month.
+	if p := c.CircleCI; p != nil && (p.OrgID == "" || p.Credits < 1 || p.ResetDay < 1 || p.ResetDay > 28) {
+		return nil, errors.New("ci circleci needs org_id, credits and a reset_day from 1 to 28")
 	}
 	return c, nil
 }
