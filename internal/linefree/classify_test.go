@@ -251,3 +251,59 @@ func TestProtectedKindOutranksAListeningPort(t *testing.T) {
 		t.Errorf("pid 66381 reason = %q, want %q", got, ReasonBrowser)
 	}
 }
+
+// ciJobInput reads one GitHub runner job recorded on the Mac mini: the pool's
+// shell 70025, Runner.Listener 70036, Runner.Worker 70540, then the job's own
+// bash 73044 and go 73045.
+func ciJobInput(t *testing.T) Input {
+	t.Helper()
+	procs, err := ParsePS(readFixture(t, "mini-ci-job-ps.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Input{Procs: procs, Listening: map[int]bool{}}
+}
+
+// Intent: the OpenRunner switch plan's free-up protection: a CI runner's job
+// processes keep the runner's reason, whatever their own names.
+func TestProgramsAJobStartedAreKeptAsTheRunnersJob(t *testing.T) {
+	in := ciJobInput(t)
+	in.Listening = map[int]bool{73045: true}
+	rep := Classify(in)
+	for _, pid := range []int{73044, 73045} {
+		if got := programByPID(t, rep, pid).Reason; got != ReasonRunner {
+			t.Errorf("pid %d reason = %q, want %q", pid, got, ReasonRunner)
+		}
+	}
+	// The shell that started the runner is above it, not part of its job.
+	if got := programByPID(t, rep, 70025).Reason; got != ReasonUnknown {
+		t.Errorf("pid 70025 reason = %q, want %q", got, ReasonUnknown)
+	}
+}
+
+// Intent: the same plan: OpenRunner and its job processes are protected.
+// OpenRunner is one program, named openrunner, with no worker process of its
+// own, so the recorded job's listener takes that name and the job's shell
+// becomes its child.
+func TestOpenRunnerAndItsJobAreKept(t *testing.T) {
+	in := ciJobInput(t)
+	var procs []Proc
+	for _, p := range in.Procs {
+		switch p.PID {
+		case 70036:
+			p.Name = "openrunner"
+		case 70540:
+			continue
+		case 73044:
+			p.PPID = 70036
+		}
+		procs = append(procs, p)
+	}
+	in.Procs = procs
+	rep := Classify(in)
+	for _, pid := range []int{70036, 73044, 73045} {
+		if got := programByPID(t, rep, pid).Reason; got != ReasonRunner {
+			t.Errorf("pid %d reason = %q, want %q", pid, got, ReasonRunner)
+		}
+	}
+}

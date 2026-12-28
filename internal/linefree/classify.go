@@ -197,7 +197,7 @@ func lineRuns(in Input, byPID map[int]Proc) []LineRun {
 // reasonFor gives the first reason that applies to a program. Protected
 // kinds come first, so a program that matches several is shown as protected.
 func reasonFor(p Proc, in Input, byPID map[int]Proc) (string, string) {
-	if isInfinitary(p.Name) || hasInfinitaryAncestor(p, byPID) {
+	if isInfinitary(p.Name) || hasAncestor(p, byPID, isInfinitary) {
 		return ReasonInfinitary, ""
 	}
 	name := strings.ToLower(p.Name)
@@ -206,7 +206,8 @@ func reasonFor(p Proc, in Input, byPID map[int]Proc) (string, string) {
 		return ReasonBrowser, ""
 	case containsAny(name, "simulator", "coresim", "launchd_sim"):
 		return ReasonSimulator, ""
-	case containsAny(name, "runner.", "actions-runner", "circleci"):
+	// A job runs programs of any name, so they are known by the runner above them.
+	case isRunner(p.Name) || hasAncestor(p, byPID, isRunner):
 		return ReasonRunner, ""
 	}
 	if in.HoldsErr == "" {
@@ -231,21 +232,26 @@ func isInfinitary(name string) bool {
 	return strings.HasPrefix(strings.ToLower(name), "infinitary")
 }
 
-// hasInfinitaryAncestor walks the parents up. The walk stops at a missing
+// hasAncestor walks the parents up. The walk stops at a missing
 // parent or after a bounded number of steps, so a cycle in a reading ends.
-func hasInfinitaryAncestor(p Proc, byPID map[int]Proc) bool {
+func hasAncestor(p Proc, byPID map[int]Proc, match func(string) bool) bool {
 	cur := p
 	for step := 0; step < 64; step++ {
 		parent, ok := byPID[cur.PPID]
 		if !ok || parent.PID == cur.PID {
 			return false
 		}
-		if isInfinitary(parent.Name) {
+		if match(parent.Name) {
 			return true
 		}
 		cur = parent
 	}
 	return false
+}
+
+// isRunner knows GitHub's runner, OpenRunner and CircleCI by name.
+func isRunner(name string) bool {
+	return containsAny(strings.ToLower(name), "runner.", "actions-runner", "openrunner", "circleci")
 }
 
 func containsAny(s string, needles ...string) bool {
