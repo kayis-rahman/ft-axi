@@ -254,7 +254,10 @@ func (t *Timer) job(ctx context.Context, s *State, j Job, now time.Time, dryRun 
 		}
 		return "would start", nil
 	}
-	code, body, err := t.GitHub.Start(ctx, j.Repo, j.Workflow, map[string]string{"nightly": "true"})
+	// Start takes the owner from the client, which arrives without one.
+	github := *t.GitHub
+	github.Owner = t.Owner
+	code, body, err := github.Start(ctx, j.Repo, j.Workflow, map[string]string{"nightly": "true"})
 	if err != nil {
 		return "", err
 	}

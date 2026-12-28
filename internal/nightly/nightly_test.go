@@ -37,6 +37,12 @@ type fake struct {
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := strings.Split(r.URL.Path, "/")
+	// GitHub answers a path with no owner, or another's, with this.
+	if p[2] != "example" {
+		w.WriteHeader(404)
+		io.WriteString(w, `{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}`)
+		return
+	}
 	repo := p[3]
 	if p[4] == "contents" {
 		key := repo + " " + p[len(p)-1]
@@ -130,7 +136,8 @@ var atFour = []string{
 	"gamma tests.yml", "gamma ios-nightly.yml", "gamma android-release.yml",
 }
 
-// Intent: due at 4:00 on main with input nightly=true, and never started twice.
+// Intent: due at 4:00 in the settings' owner's repositories, on main with input
+// nightly=true, and never started twice.
 func TestStartsOnceAtFour(t *testing.T) {
 	r := newRig(t)
 	r.tick(t, utc(23, 3, 59))
