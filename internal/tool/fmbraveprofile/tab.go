@@ -20,6 +20,11 @@ const stopsTool = "infinitary-stops-axi"
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 func closeAllCommand(owner string) (string, error) {
+	return ownCommand("tab close-all --owner " + shellQuote(owner))
+}
+
+// ownCommand is this tool run again with args, for a task-close stop.
+func ownCommand(args string) (string, error) {
 	exe, words, err := invocation.Command()
 	if err != nil {
 		return "", err
@@ -28,7 +33,7 @@ func closeAllCommand(owner string) (string, error) {
 	for _, word := range words {
 		command += " " + word
 	}
-	return command + " tab close-all --owner " + shellQuote(owner), nil
+	return command + " " + args, nil
 }
 
 func registerStop(ctx context.Context, owner string) error {
@@ -36,9 +41,13 @@ func registerStop(ctx context.Context, owner string) error {
 	if err != nil {
 		return fmt.Errorf("task-close stop not registered: %w", err)
 	}
-	out, err := exec.CommandContext(ctx, stopsTool, "add", "--label", "close browser tabs of "+owner, cmd).CombinedOutput()
+	return addStop(ctx, "close browser tabs of "+owner, cmd, "close the tabs yourself with: "+cmd)
+}
+
+func addStop(ctx context.Context, label, cmd, byHand string) error {
+	out, err := exec.CommandContext(ctx, stopsTool, "add", "--label", label, cmd).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("task-close stop not registered (%v %s); close the tabs yourself with: %s", err, strings.TrimSpace(string(out)), cmd)
+		return fmt.Errorf("task-close stop not registered (%v %s); %s", err, strings.TrimSpace(string(out)), byHand)
 	}
 	return nil
 }
@@ -51,10 +60,7 @@ func tab(ctx context.Context, call *axi.Call, out, warn io.Writer) error {
 		return axi.Usagef("--owner is required for `%s tab %s`", Spec.Name(), verb).With("pass your task key: --owner <key>")
 	}
 	pos := call.Args
-	k := &braveprofile.Keeper{
-		Register: registerStop,
-		Warn:     func(s string) { fmt.Fprintln(warn, "warning:", s) },
-	}
+	k := keeper(warn)
 	n := braveprofile.NewTab{Owner: owner}
 	if verb == "open" || verb == "add" {
 		n.Keep, n.PID, n.Profile = call.Bool("keep"), call.Int("pid"), pos[0]

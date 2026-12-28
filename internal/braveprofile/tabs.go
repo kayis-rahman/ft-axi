@@ -32,12 +32,22 @@ type tabList struct {
 	Tabs []Tab `json:"tabs"`
 	// Stops holds the owners whose close-all is already a task-close stop.
 	Stops []string `json:"stops,omitempty"`
+	// Windows holds the browsers a show made visible.
+	Windows []Window `json:"windows,omitempty"`
 }
 
-// Keeper records who opened each tab and closes only what it recorded.
+// Keeper records who opened each tab and closes only what it recorded. It is
+// also the one that restarts a browser, to show or hide it.
 type Keeper struct {
 	// Register makes close-all for the owner run when its task ends.
 	Register func(ctx context.Context, owner string) error
+	// RegisterHide makes HideAtEnd for the owner run when its task ends.
+	RegisterHide func(ctx context.Context, profile, owner string) error
+	// Clients names the other programs attached to the debugging port, leaving
+	// out this one and the owner's own driver.
+	Clients func(ctx context.Context, port int, owner string) ([]string, error)
+	// EndDriver ends the owner's driver helper.
+	EndDriver func(ctx context.Context, owner string) error
 	// Warn reports a problem that does not fail the command.
 	Warn func(string)
 }
@@ -51,25 +61,35 @@ func StateDir() (string, error) {
 	return filepath.Join(h, ".local", "state", "fm-brave-profile"), nil
 }
 
+// lockList holds off every other call that changes the tab list or starts or
+// restarts a browser, until unlock.
+func lockList() (dir string, unlock func(), err error) {
+	if dir, err = StateDir(); err != nil {
+		return "", nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", nil, err
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, "tabs.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		lock.Close()
+		return "", nil, err
+	}
+	return dir, func() { lock.Close() }, nil
+}
+
 // locked runs fn on the list while no other call can read or change it, after
 // closing the tabs of dead scripts. The list is saved even when fn fails, so
 // that what was closed before the failure is not listed any more.
 func (k *Keeper) locked(ctx context.Context, fn func(l *tabList, save func() error) error) error {
-	dir, err := StateDir()
+	dir, unlock, err := lockList()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	lock, err := os.OpenFile(filepath.Join(dir, "tabs.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
+	defer unlock()
 	path := filepath.Join(dir, "tabs.json")
 	l := &tabList{}
 	b, err := os.ReadFile(path)
@@ -394,17 +414,18 @@ func (k *Keeper) List(ctx context.Context, owner string) (tabs []Tab, err error)
 }
 
 // CloseAll closes every unkept tab of the owner, with the popups each opened,
-// and says how many listed tabs it closed.
+// and says how many listed tabs it closed. It then hides the windows that were
+// only waiting for other work to finish.
 func (k *Keeper) CloseAll(ctx context.Context, owner string) (closed int, err error) {
-	err = k.locked(ctx, func(l *tabList, _ func() error) error {
+	err = k.locked(ctx, func(l *tabList, save func() error) error {
 		// A task-close stop runs once, and this may be that run even if it
 		// fails, so the owner's next tab registers again.
 		l.Stops = slices.DeleteFunc(l.Stops, func(o string) bool { return o == owner })
 		before := len(l.Tabs)
 		err := closeTabs(ctx, l, func(t Tab) bool { return t.Owner == owner && !t.Keep })
 		closed = before - len(l.Tabs)
+		k.hideFreed(ctx, l, save)
 		return err
 	})
 	return closed, err
-
 }

@@ -10,6 +10,8 @@ import (
 
 var ownerFlag = axi.Flag{Name: "owner", Value: "<key>", Def: "", Help: "task or script that owns the tab (required)"}
 
+var interruptFlag = axi.Flag{Name: "interrupt", Def: false, Help: "restart even though others use the browser"}
+
 var newTabFlags = []axi.Flag{
 	ownerFlag,
 	{Name: "keep", Def: false, Help: "leave the tab open at task end"},
@@ -25,6 +27,13 @@ var Spec = axi.Tool{
 		{Name: "start", Args: "<profile>", Min: 1, Max: 1, Summary: "start Brave on the profile, or reuse it, and print its CDP URL",
 			Flags:    []axi.Flag{{Name: "headed", Def: false, Help: "open a visible window; the default is headless"}},
 			Examples: []string{"{} start work", "{} start work --headed"}},
+		{Name: "show", Args: "<profile>", Min: 1, Max: 1, Summary: "restart a hidden browser as a window, or bring its window forward",
+			Flags:    []axi.Flag{ownerFlag, interruptFlag},
+			Examples: []string{"{} show work --owner TASK-1"}},
+		{Name: "hide", Args: "<profile>", Min: 1, Max: 1, Summary: "restart a window browser hidden",
+			Flags: []axi.Flag{ownerFlag, interruptFlag,
+				{Name: "task-end", Def: false, Help: "used by the stop show registers: hide only the owner's own window"}},
+			Examples: []string{"{} hide work --owner TASK-1"}},
 		{Name: "url", Args: "<profile>", Min: 1, Max: 1, Summary: "print the CDP URL of the Brave holding the profile, else of its listed port",
 			Examples: []string{"{} url work"}},
 		{Name: "status", Summary: "show which profiles have a running Brave, and its port", Examples: []string{"{} status"}},
@@ -47,7 +56,13 @@ var Spec = axi.Tool{
 A script outside a task passes --pid with its own process id and closes its tabs itself; once that
 process is gone, a later tab command closes its unkept tabs.
 Only listed tabs and popups they opened are closed. A blank tab is opened before a profile's last one
-closes, and no browser is quit.
+closes. Only show and hide quit a browser, to start it again as a window or hidden.
+
+show and hide are for when a person asks to see a browser. The restart reloads every page: uploads,
+downloads and unsaved page state are lost, tab ids change and drivers must attach again. They refuse,
+naming who, while other owners have open tabs or other programs are connected; --interrupt overrides.
+A browser shown by show is hidden when that owner's task ends, or, if others use it then, at a later
+close-all that finds it free. The window opens on the computer running the browser.
 
 The profiles, their ports, labels and cache folder are in the settings file; status lists them.
 A launch keeps the profile's Cache and Code Cache in that cache folder when its drive is mounted.

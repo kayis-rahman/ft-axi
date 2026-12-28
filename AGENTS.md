@@ -48,16 +48,26 @@ Rules:
 **Open your tabs through it, and never start a profile by hand** (no `open -a`, no Brave command line of your own): only `start` puts the cache on the named drive, keeps background tabs at normal priority (`--disable-renderer-backgrounding`, so a driver's call is not starved on a busy computer) and uses the listed port. A Brave already running keeps the arguments it started with until it is quit.
 
 Use it with your task key as `--owner`:
-1. `bin/fm-brave-profile start work` prints `profile`, `state` (`started` or `reused`) and `url`. It is headless by default; add `--headed` for a window.
+1. `bin/fm-brave-profile start work` prints `profile`, `state` (`started` or `reused`) and `url`. It is headless by default; `--headed` opens a window only when the profile was down. To see a running one, use `show`, below.
 2. Attach your CDP client to `bin/fm-brave-profile url work`, never to a port you remember: a Brave already running may answer on another one. Agents drive the tab with agent-browser, below; a script uses `chromium.connectOverCDP(url)` in playwright. The profile's sign-ins are already in it.
 3. `bin/fm-brave-profile tab open work <page> --owner <key>` opens a background tab and prints its id (the CDP target id); drive that tab. If your driver made the tab itself, record it with `tab add work <id> --owner <key>`.
 4. `tab close <id> --owner <key>` when the step is done. `tab keep <id> --owner <key>` leaves a tab open for a person. `tab list --owner <key>` shows yours.
 5. Your first tab registers `tab close-all --owner <key>` with `infinitary-stops-axi`, so what is left closes when the task ends. If it prints a warning with that command instead, run it yourself before you finish.
-6. `bin/fm-brave-profile status` shows which profiles are up, and on which port.
+6. `bin/fm-brave-profile status` shows which profiles are up, on which port, and whether each is hidden or a window.
 
 A script outside a task passes `--pid` with its own process id and closes its tabs itself; once that process is gone, the next `tab` command closes what it left unkept.
 
-The keeper closes only listed tabs and the popups they opened, never a profile's last tab (it opens a blank one first) and never a browser. It does not stop a raw driver from using another task's tab, and a tab opened around it is never closed by it. The list is `~/.local/state/fm-brave-profile/tabs.json`; change it only through the command.
+The keeper closes only listed tabs and the popups they opened, never a profile's last tab (it opens a blank one first) and never a browser; only `show` and `hide` quit one, to start it again. It does not stop a raw driver from using another task's tab, and a tab opened around it is never closed by it. The list is `~/.local/state/fm-brave-profile/tabs.json`; change it only through the command.
+
+### Show a browser to a person
+
+Browsers stay hidden. **Use only `show` and `hide` for windows, and `show` only when a person asks to see that browser**; their asking is their yes to restart it when nothing else is using it.
+
+- `bin/fm-brave-profile show work --owner <key>` restarts a hidden browser as a window with its pages back, or brings an existing window forward. The window opens on the computer running the browser. `hide work --owner <key>` restarts it hidden.
+- The restart reloads every page: uploads, downloads and unsaved page state are lost, tab ids change (`tab list` shows yours) and every driver must attach again.
+- It refuses, changing nothing, while another owner has an open tab or another program is connected, and names them. Tell the person who it is; add `--interrupt` only after they say to.
+- A browser you showed is hidden again when your task ends (`show` registers the stop). If others are using it then, it stays a window and is hidden at a later `tab close-all` that finds it free.
+- Closing the window by hand closes its tabs, other tasks' included: ask for `hide` instead.
 
 ### Drive your tab with agent-browser
 

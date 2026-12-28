@@ -21,6 +21,9 @@ func live(d *toon.Doc) {
 		s := "down"
 		if state[n].Up {
 			s = "up"
+			if braveprofile.Mode(context.Background(), n) == "window" {
+				s = "up, window"
+			}
 			up++
 		}
 		var count any = tabs[n]

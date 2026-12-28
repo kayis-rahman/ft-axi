@@ -30,6 +30,7 @@ import (
 // The test binary also stands in for the app's stops tool and for a running
 // script, so no test needs a script file.
 func TestMain(m *testing.M) {
+	standIn()
 	if filepath.Base(os.Args[0]) == stopsTool {
 		b, _ := json.Marshal(os.Args[1:])
 		f, err := os.OpenFile(os.Getenv("FM_TEST_STOPS_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
