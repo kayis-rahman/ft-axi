@@ -15,29 +15,51 @@ func TaskRecord(home string) string {
 	return filepath.Join(home, "Library", "Application Support", "infinitary", "firstmate.db")
 }
 
-// FinishedTasks reads the ids and keys of tasks that are done or dropped, lower
-// case. It only reads.
-func FinishedTasks(db string) (map[string]bool, error) {
+type taskRow struct{ ID, Key string }
+
+func queryTasks(db, query string) ([]taskRow, error) {
 	// sqlite3 would name a missing file in a less useful way.
 	if _, err := os.Stat(db); err != nil {
 		return nil, fmt.Errorf("the task record cannot be read: %w", err)
 	}
-	cmd := exec.Command("/usr/bin/sqlite3", "-readonly", "-json", "-cmd", ".timeout 5000", db,
-		"select id, key from tasks where status in ('done', 'dropped')")
+	cmd := exec.Command("/usr/bin/sqlite3", "-readonly", "-json", "-cmd", ".timeout 5000", db, query)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("the task record cannot be read: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	done := map[string]bool{}
 	if len(out) == 0 {
-		return done, nil
+		return nil, nil
 	}
-	var rows []struct{ ID, Key string }
+	var rows []taskRow
 	if err := json.Unmarshal(out, &rows); err != nil {
 		return nil, fmt.Errorf("the task record cannot be read: %w", err)
 	}
+	return rows, nil
+}
+
+// TaskKeys reads each task's key by its id.
+func TaskKeys(db string) (map[string]string, error) {
+	rows, err := queryTasks(db, "select id, key from tasks")
+	if err != nil {
+		return nil, err
+	}
+	keys := map[string]string{}
+	for _, r := range rows {
+		keys[r.ID] = r.Key
+	}
+	return keys, nil
+}
+
+// FinishedTasks reads the ids and keys of tasks that are done or dropped, lower
+// case. It only reads.
+func FinishedTasks(db string) (map[string]bool, error) {
+	rows, err := queryTasks(db, "select id, key from tasks where status in ('done', 'dropped')")
+	if err != nil {
+		return nil, err
+	}
+	done := map[string]bool{}
 	for _, r := range rows {
 		done[strings.ToLower(r.ID)] = true
 		if r.Key != "" {

@@ -8,8 +8,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi browser` | starts Brave on a kept sign-in profile and closes each task's tabs when it ends; restarts a hidden one as a window for a person to see |
 | `ft-axi colab` | 3D, video, music and sound jobs, a chat with your own model on a rented Google Colab GPU, and test runs on a Colab machine without one |
 | `ft-axi test` | a test run that waits in the heavy-run line and moves to Colab when the line has not started it after 30 minutes |
-| `ft-axi cache` | keeps shared build caches under size caps, on an hourly timer, on a Mac or Linux; on a Mac it can also delete old build folders and temporary files |
-| `ft-axi memory` | lists what holds memory and why |
+| `ft-axi cache` | keeps shared build caches under size caps, on an hourly timer, on a Mac or Linux; on a Mac it can also delete old build folders, temporary files and Claude history, and warn of low space or a large task folder || `ft-axi memory` | lists what holds memory and why |
 | `ft-axi stop-folder` | ends what still runs from a build folder |
 | `ft-axi sheet` | puts pictures, or a video's frames, on one contact sheet |
 | `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's and Google Play's nightly and production versions |

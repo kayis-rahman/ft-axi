@@ -1,6 +1,7 @@
 // Package cleanup deletes what the size caps do not reach: tasks' build
-// folders, old temporary files and, when a drive runs low, the oldest of the
-// build folders and caches before their time.
+// folders, old temporary files, old Claude conversations and, when a drive runs
+// low, the oldest of the build folders and caches before their time. It also
+// warns of a task whose temporary folder has grown large.
 package cleanup
 
 import (
@@ -27,6 +28,7 @@ const (
 	Unused   = "unused"
 	LowSpace = "low space"
 	Old      = "old temporary file"
+	History  = "old Claude history"
 )
 
 var videoExtensions = []string{".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
@@ -36,6 +38,9 @@ type Drive struct {
 	Root string
 	// Temp is the drive's temporary folder, "" where it has none.
 	Temp string
+	// Internal is the disk of a computer with no extra drive, Root a folder on
+	// it. It has no BuildCache of tasks, and every cache on its volume is on it.
+	Internal bool
 }
 
 // Options say what to clean and how to read the computer.
@@ -47,6 +52,15 @@ type Options struct {
 	BuildIdle time.Duration
 	TempAge   time.Duration
 	Floor     int64
+	// History is Claude Code's projects folder; it and HistoryAge are zero
+	// where that rule is off.
+	History    string
+	HistoryAge time.Duration
+	// TaskTemps is the folder that holds one folder per task, each with its
+	// temp folder; one past TempWarn bytes is reported.
+	TaskTemps string
+	TempWarn  int64
+	TaskKeys  func() (map[string]string, error)
 	// Caches may be trimmed early when a drive is under Floor.
 	Caches   []cachetrim.Cache
 	Finished func() (map[string]bool, error)
@@ -75,6 +89,15 @@ type Report struct {
 	// one still is at the end. Free is the least free space then.
 	Low, Short bool
 	Free       int64
+	// Large is each task temporary folder past the warning size.
+	Large []LargeTemp
+}
+
+// LargeTemp is one task's temporary folder past the warning size.
+type LargeTemp struct {
+	// Task is the task's key, or its folder's name where the key is unknown.
+	Task, Path string
+	Size       int64
 }
 
 // Freed is the bytes the removed items held.
@@ -102,8 +125,8 @@ type run struct {
 	planned map[string]int64
 }
 
-// Run applies the three rules in turn. A failure to read what programs are
-// doing stops all deleting.
+// Run applies the rules that are on. A failure to read what programs are doing
+// stops all deleting.
 func Run(opt Options) (Report, error) {
 	r := &run{Options: opt, planned: map[string]int64{}}
 	// lsof names real paths.
@@ -117,15 +140,22 @@ func Run(opt Options) (Report, error) {
 			d.Temp = real
 		}
 	}
-	if _, err := r.Use(); err != nil {
-		return r.Report, fmt.Errorf("nothing deleted: what programs have open cannot be read: %w", err)
-	}
 	var errs []error
+	// The warning deletes nothing, so it needs no reading of the programs.
+	if r.TempWarn > 0 {
+		errs = append(errs, r.largeTemps())
+	}
+	if _, err := r.Use(); err != nil {
+		return r.Report, errors.Join(append(errs, fmt.Errorf("nothing deleted: what programs have open cannot be read: %w", err))...)
+	}
 	if r.BuildIdle > 0 {
 		errs = append(errs, r.builds())
 	}
 	if r.TempAge > 0 {
 		errs = append(errs, r.temp())
+	}
+	if r.HistoryAge > 0 {
+		errs = append(errs, r.history())
 	}
 	if r.Floor > 0 {
 		errs = append(errs, r.floor())
@@ -141,6 +171,9 @@ type folder struct {
 // caches and is never one of them.
 func (r *run) buildFolders() (list []folder, err error) {
 	for _, d := range r.Drives {
+		if d.Internal {
+			continue
+		}
 		root := filepath.Join(d.Root, "BuildCache")
 		entries, readErr := os.ReadDir(root)
 		if errors.Is(readErr, fs.ErrNotExist) {
@@ -363,7 +396,7 @@ func (r *run) floor() error {
 	for _, c := range r.Caches {
 		drive := ""
 		for _, d := range r.Drives {
-			if low[d.Root] && within(d.Root, c.Path) {
+			if low[d.Root] && d.holds(c.Path) {
 				drive = d.Root
 			}
 		}
@@ -403,6 +436,23 @@ func (r *run) floor() error {
 	}
 	r.Short = len(low) > 0
 	return err
+}
+
+// holds reports whether path is on this drive.
+func (d Drive) holds(path string) bool {
+	if !d.Internal {
+		return within(d.Root, path)
+	}
+	// The per-user cache and temporary folders are on the home folder's volume
+	// but not inside it.
+	root, rootErr := os.Stat(d.Root)
+	info, err := os.Stat(path)
+	if rootErr != nil || err != nil {
+		return false
+	}
+	a, aok := root.Sys().(*syscall.Stat_t)
+	b, bok := info.Sys().(*syscall.Stat_t)
+	return aok && bok && a.Dev == b.Dev
 }
 
 func within(root, path string) bool {
