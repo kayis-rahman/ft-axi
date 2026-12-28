@@ -100,13 +100,11 @@ func run(ctx context.Context, call *axi.Call, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	tool, err := fmcolabgpu.NewTool(colabgpu.TestIdle)
+	tool, err := colabTool()
 	if err != nil {
 		return err
 	}
 	tool.Owner, tool.Stdout = owner, out
-	// The runtime's idle timer is the colab area's reap, not one of this area's.
-	tool.SelfArgs = []string{"colab"}
 	admitted := slices.Concat([]string{self}, selfArgs, []string{"admitted"})
 	job := colabgpu.TestJob{Command: call.Args, Timeout: call.Duration("timeout"), Stop: call.Bool("stop")}
 	return tool.TestQueued(ctx, job, colabgpu.LineRun{Program: line, Processors: call.String("processors"), MemoryMiB: strconv.Itoa(memory),
@@ -123,4 +121,15 @@ func run(ctx context.Context, call *axi.Call, out io.Writer) error {
 			checkout, err := colabgpu.FindCheckout(ctx, dir)
 			return cfg, checkout, err
 		})
+}
+
+// colabTool is the Colab tool as this area uses it: the idle timer it detaches
+// for a runtime is the colab area's reap, since this area has none.
+func colabTool() (*colabgpu.Tool, error) {
+	tool, err := fmcolabgpu.NewTool(colabgpu.TestIdle)
+	if err != nil {
+		return nil, err
+	}
+	tool.SelfArgs = []string{"colab"}
+	return tool, nil
 }
