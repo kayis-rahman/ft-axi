@@ -381,14 +381,19 @@ func TestChatOffersA100WhenL4IsFull(t *testing.T) {
 			r := newChatRun(t)
 			t.Setenv("FAKE_COLAB_FULL", "L4")
 			err := r.tool.Chat(context.Background(), Chat{In: strings.NewReader(c.answer + "\nhello\n"), Stop: true})
-			offer := "no free L4 (2.73 units an hour). Use an A100 at 9.59 units an hour instead?"
+			offer := "Colab refused an L4 (2.73 units an hour): no free machine. Use an A100 at 9.59 units an hour instead?"
 			if !strings.Contains(r.stderr.String(), offer) {
 				t.Errorf("no offer in %s", r.stderr)
+			}
+			if strings.Contains(r.stderr.String(), "already holds a GPU") {
+				t.Errorf("also named a held GPU in %s", r.stderr)
 			}
 			news := callsTo(t, r.log, "new")
 			if !c.yes {
 				if err == nil || len(news) != 1 {
 					t.Errorf("declined offer: err %v, rented %q", err, news)
+				} else if !strings.Contains(err.Error(), "no free machine") || !strings.Contains(err.Error(), "A100 was not chosen") {
+					t.Errorf("err = %v, want it to name no free machine and the A100 not chosen", err)
 				}
 				return
 			}
@@ -400,6 +405,51 @@ func TestChatOffersA100WhenL4IsFull(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Intent: a 412 refusal means this account already holds a GPU, distinct from
+// no free machine, in the terminal chat's A100 offer and its errors.
+func TestChatSaysWhenTheAccountAlreadyHoldsAGPU(t *testing.T) {
+	const held, noMachine = "this account already holds a GPU", "no free machine"
+	t.Run("offer declined", func(t *testing.T) {
+		r := newChatRun(t)
+		t.Setenv("FAKE_COLAB_LIMIT", "1")
+		full(t, r.sessions)
+		err := r.tool.Chat(context.Background(), Chat{In: strings.NewReader("n\n"), Stop: true})
+		offer := "Colab refused an L4 (2.73 units an hour): " + held + ". Use an A100 at 9.59 units an hour instead?"
+		if !strings.Contains(r.stderr.String(), offer) {
+			t.Errorf("no %q in %s", offer, r.stderr)
+		}
+		if err == nil || !strings.Contains(err.Error(), held) || !strings.Contains(err.Error(), "A100 was not chosen") {
+			t.Errorf("err = %v, want it to name %q and the A100 not chosen", err, held)
+		}
+		if strings.Contains(r.stderr.String(), noMachine) || (err != nil && strings.Contains(err.Error(), noMachine)) {
+			t.Errorf("also said %q: log %s, err %v", noMachine, r.stderr, err)
+		}
+		if got := callsTo(t, r.log, "new"); len(got) != 1 {
+			t.Errorf("rented %q, want only the refused L4", got)
+		}
+	})
+	t.Run("A100 taken, both refused", func(t *testing.T) {
+		r := newChatRun(t)
+		t.Setenv("FAKE_COLAB_LIMIT", "1")
+		full(t, r.sessions)
+		err := r.tool.Chat(context.Background(), Chat{TakeA100: true, In: strings.NewReader(""), Stop: true})
+		line := "Colab refused an L4: " + held + "; taking an A100"
+		if !strings.Contains(r.stderr.String(), line) {
+			t.Errorf("no %q in %s", line, r.stderr)
+		}
+		if err == nil || !NoGPU(err) {
+			t.Errorf("err = %v, want the refused A100", err)
+		}
+		if strings.Contains(r.stderr.String(), noMachine) {
+			t.Errorf("also said %q in %s", noMachine, r.stderr)
+		}
+		got := callsTo(t, r.log, "new")
+		if len(got) != 2 || !strings.HasSuffix(got[0], "--gpu L4") || !strings.HasSuffix(got[1], "--gpu A100") {
+			t.Errorf("rented %q, want L4 then A100", got)
+		}
+	})
 }
 
 // "Fail clearly if it is not on the GPU" and "an error stops the runtime at once".
@@ -653,19 +703,37 @@ func TestChatKeepsTheModelWhenAQuestionLosesItsLink(t *testing.T) {
 	}
 }
 
-// Intent: a program is never asked about an A100. Without --a100 a full L4 ends
-// the chat, though what it sends would read as a yes.
+// Intent: a program is never asked about an A100. Without --a100 a refused L4
+// ends the chat, naming which refusal it was, though what it sends would read
+// as a yes.
 func TestChatNeverAsksAProgramAboutAnA100(t *testing.T) {
-	r := newChatRun(t)
-	t.Setenv("FAKE_COLAB_FULL", "L4")
-	err := r.tool.Chat(context.Background(), Chat{In: strings.NewReader("y\nhello\n"), NoPrompt: true, Stop: true})
-	if err == nil || !strings.Contains(err.Error(), "--a100") {
-		t.Errorf("err %v, want it to name --a100", err)
-	}
-	if strings.Contains(r.stderr.String(), "Use an A100") {
-		t.Errorf("asked a program: %s", r.stderr)
-	}
-	if news := callsTo(t, r.log, "new"); len(news) != 1 {
-		t.Errorf("rented %q, want the one refused L4", news)
+	const held, noMachine = "this account already holds a GPU", "no free machine"
+	for _, c := range []struct {
+		name, want, not string
+		refuse          func(t *testing.T, r *chatRun)
+	}{
+		{"412", held, noMachine, func(t *testing.T, r *chatRun) {
+			t.Setenv("FAKE_COLAB_LIMIT", "1")
+			full(t, r.sessions)
+		}},
+		{"503", noMachine, held, func(t *testing.T, _ *chatRun) { t.Setenv("FAKE_COLAB_FULL", "L4") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newChatRun(t)
+			c.refuse(t, r)
+			err := r.tool.Chat(context.Background(), Chat{In: strings.NewReader("y\nhello\n"), NoPrompt: true, Stop: true})
+			if err == nil || !strings.Contains(err.Error(), "--a100") || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err %v, want it to name %q and --a100", err, c.want)
+			}
+			if err != nil && strings.Contains(err.Error(), c.not) {
+				t.Errorf("also said %q in %v", c.not, err)
+			}
+			if strings.Contains(r.stderr.String(), "Use an A100") {
+				t.Errorf("asked a program: %s", r.stderr)
+			}
+			if news := callsTo(t, r.log, "new"); len(news) != 1 {
+				t.Errorf("rented %q, want the one refused L4", news)
+			}
+		})
 	}
 }

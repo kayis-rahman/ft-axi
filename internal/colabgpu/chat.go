@@ -114,10 +114,11 @@ func (t *Tool) Chat(ctx context.Context, chat Chat) (err error) {
 	started := time.Now()
 	lane, s, reused, unlock, err := t.acquireChat(ctx, owner, chat, startup)
 	if err != nil && chat.GPU != "A100" && !chat.TakeA100 && ctx.Err() == nil && NoGPU(err) {
+		reason := refusal(err)
 		if chat.NoPrompt {
-			return errors.New("Colab has no free L4; pass --a100 to take an A100 (9.59 units an hour), or try again later")
+			return fmt.Errorf("Colab refused an L4: %s; pass --a100 to take an A100 (9.59 units an hour), or try again later", reason)
 		}
-		if err := t.confirmA100(ctx, lines); err != nil {
+		if err := t.confirmA100(ctx, lines, reason); err != nil {
 			return err
 		}
 		chat.GPU = "A100"
@@ -308,7 +309,7 @@ func (t *Tool) readLines(ctx context.Context, in io.Reader) <-chan string {
 }
 
 // acquireChat rents the runtime, taking an A100 for a caller that asked for that
-// when Colab has no free L4.
+// when Colab refuses an L4.
 func (t *Tool) acquireChat(ctx context.Context, owner string, chat Chat, startup time.Duration) (*Tool, Session, bool, func(), error) {
 	try := func(gpu string) (*Tool, Session, bool, func(), error) {
 		ctx, cancel := context.WithTimeout(ctx, startup)
@@ -329,13 +330,14 @@ func (t *Tool) acquireChat(ctx context.Context, owner string, chat Chat, startup
 	if err == nil || chat.GPU == "A100" || !chat.TakeA100 || ctx.Err() != nil || !NoGPU(err) {
 		return lane, s, reused, unlock, err
 	}
-	t.logf("Colab has no free L4; taking an A100")
+	t.logf("Colab refused an L4: %s; taking an A100", refusal(err))
 	return try("A100")
 }
 
-// confirmA100 asks for the dearer GPU; nil means yes.
-func (t *Tool) confirmA100(ctx context.Context, lines <-chan string) error {
-	fmt.Fprintf(t.Log, "Colab has no free L4 (%.2f units an hour). Use an A100 at %.2f units an hour instead? [y/N] ", rates["L4"], rates["A100"])
+// confirmA100 asks for the dearer GPU; nil means yes. reason is why Colab
+// refused the L4.
+func (t *Tool) confirmA100(ctx context.Context, lines <-chan string, reason string) error {
+	fmt.Fprintf(t.Log, "Colab refused an L4 (%.2f units an hour): %s. Use an A100 at %.2f units an hour instead? [y/N] ", rates["L4"], reason, rates["A100"])
 	select {
 	case answer := <-lines:
 		if a := strings.ToLower(answer); a == "y" || a == "yes" {
@@ -344,7 +346,7 @@ func (t *Tool) confirmA100(ctx context.Context, lines <-chan string) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	return errors.New("Colab has no free L4 and the A100 was not chosen; try again later")
+	return fmt.Errorf("Colab refused an L4: %s; the A100 was not chosen, so try again later", reason)
 }
 
 // await returns the next line, or idle once t.Idle has passed since from.
