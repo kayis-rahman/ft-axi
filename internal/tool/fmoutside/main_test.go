@@ -1,9 +1,9 @@
 // The intent under test, as asked of fm-outside: read a list of outside waits,
-// check store review status with asc and scheduled workflow runs with gh, print
-// only what changed since the last run, and read only.
+// check store review status with asc and scheduled workflow runs with gh-axi,
+// print only what changed since the last run, and read only.
 //
-// testdata holds readings captured from asc 7.19.2 and gh 2.108.0, with account
-// identifiers and the repository name replaced.
+// testdata holds readings captured from asc 7.19.2, with account identifiers
+// replaced, and from gh-axi 0.1.53 reading the public cli/cli repository.
 package fmoutside
 
 import (
@@ -17,11 +17,11 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/invocation"
 )
 
-// TestMain also answers as asc and gh: the test links both names to this binary,
-// which prints the answer file of that name and logs its arguments.
+// TestMain also answers as asc and gh-axi: the test links both names to this
+// binary, which prints the answer file of that name and logs its arguments.
 func TestMain(m *testing.M) {
 	name := filepath.Base(os.Args[0])
-	if name != "asc" && name != "gh" {
+	if name != "asc" && name != "gh-axi" {
 		os.Exit(m.Run())
 	}
 	dir := os.Getenv("FM_OUTSIDE_STAND_IN")
@@ -65,6 +65,21 @@ func TestMain(m *testing.M) {
 		}
 		return os.ReadFile(filepath.Join(dir, name+"."+stream))
 	}
+	// gh-axi fails with its error on stdout.
+	if name == "gh-axi" {
+		if msg, err := os.ReadFile(filepath.Join(dir, "gh-axi.fail")); err == nil {
+			os.Stdout.Write(msg)
+			os.Exit(1)
+		}
+		if strings.Contains(os.Args[2], "/actions/workflows?") {
+			list, err := os.ReadFile(filepath.Join(dir, "gh-axi-workflows.stdout"))
+			if err != nil {
+				panic(err)
+			}
+			os.Stdout.Write(list)
+			os.Exit(0)
+		}
+	}
 	if msg, err := answer("stderr"); err == nil {
 		os.Stderr.Write(msg)
 		os.Exit(1)
@@ -94,7 +109,7 @@ func setup(t *testing.T) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"asc", "gh"} {
+	for _, name := range []string{"asc", "gh-axi"} {
 		if err := os.Symlink(self, filepath.Join(f.dir, name)); err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +120,8 @@ func setup(t *testing.T) fixture {
 	f.list = filepath.Join(f.dir, "waits.json")
 	f.write("waits.json", list)
 	f.write("asc.stdout", captured(t, "asc-review-status.json"))
-	f.write("gh.stdout", captured(t, "gh-run-list.json"))
+	f.write("gh-axi.stdout", captured(t, "gh-axi-runs.tsv"))
+	f.write("gh-axi-workflows.stdout", captured(t, "gh-axi-workflows.tsv"))
 	return f
 }
 
@@ -161,8 +177,18 @@ func equal(t *testing.T, got, want string) {
 
 const (
 	reviewLine = "version 1.0 REJECTED, submission UNRESOLVED_ISSUES submitted 2026-12-20T21:47:22.917Z"
-	newestRun  = "scheduled run 51864593396 success, created 2026-12-25T23:31:05Z"
+	newestRun  = "scheduled run 52355870470 success, created 2026-12-28T18:15:03Z"
+	runsQuery  = "/runs?event=schedule&per_page=100 --full --jq .workflow_runs[] | [.id, .status, .conclusion, .created_at, .run_attempt] | @tsv\n"
 )
+
+func (f fixture) calls() string {
+	f.t.Helper()
+	calls, err := os.ReadFile(filepath.Join(f.dir, "calls"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return string(calls)
+}
 
 func TestPrintsEverythingOnceThenNothing(t *testing.T) {
 	f := setup(t)
@@ -175,12 +201,38 @@ func TestPrintsEverythingOnceThenNothing(t *testing.T) {
 func TestRunsOnlyTheTwoReadCommands(t *testing.T) {
 	f := setup(t)
 	f.check(0)
-	calls, err := os.ReadFile(filepath.Join(f.dir, "calls"))
-	if err != nil {
-		t.Fatal(err)
+	equal(t, f.calls(), "asc review status --app 1000000001 --output json --version 1.0\n"+
+		"gh-axi api repos/owner/app/actions/workflows/deploy.yml"+runsQuery)
+}
+
+// gh run list took a workflow's display name, so lists written that way must
+// still read. The API takes only an ID or a file name.
+func TestReadsAWorkflowByItsName(t *testing.T) {
+	f := setup(t)
+	f.write("waits.json", edit(t, list, `"deploy.yml"`, `"acceptance tests"`))
+	f.check(0)
+	equal(t, f.calls(), "asc review status --app 1000000001 --output json --version 1.0\n"+
+		"gh-axi api repos/owner/app/actions/workflows?per_page=100 --full --jq .workflows[] | [.id, .state, .name] | @tsv --paginate\n"+
+		"gh-axi api repos/owner/app/actions/workflows/354871894"+runsQuery)
+}
+
+// "Go" is in the captured list, disabled.
+func TestSaysANameWithNoActiveWorkflowIsUnread(t *testing.T) {
+	f := setup(t)
+	f.write("waits.json", edit(t, list, `"deploy.yml"`, `"Go"`))
+	out := f.check(1)
+	if !strings.Contains(out, `0 active workflows named \"Go\"`) {
+		t.Errorf("printed: %s", out)
 	}
-	equal(t, string(calls), "asc review status --app 1000000001 --output json --version 1.0\n"+
-		"gh run list --repo owner/app --workflow deploy.yml --event schedule --limit 100 --json databaseId,status,conclusion,createdAt,attempt\n")
+}
+
+func TestSaysWhyGHAxiFailed(t *testing.T) {
+	f := setup(t)
+	f.write("gh-axi.fail", captured(t, "gh-axi-not-found.txt"))
+	out := f.check(1)
+	if !strings.Contains(out, `Deploy,"gh-axi: error: \"gh: Not Found (HTTP 404)\""`) {
+		t.Errorf("printed: %s", out)
+	}
 }
 
 func TestPrintsOnlyTheWaitThatChanged(t *testing.T) {
@@ -204,18 +256,16 @@ func TestSaysThereAreNoChangesWhenRunThroughTheCommand(t *testing.T) {
 // A daily check must not lose a failed run that a later success followed.
 func TestPrintsAFailedRunBehindTheNewestOne(t *testing.T) {
 	f := setup(t)
-	all := captured(t, "gh-run-list.json")
-	// Yesterday's list: the captured one before its two newest runs.
-	oldest := "[" + all[strings.LastIndex(all, `{"attempt"`):]
-	f.write("gh.stdout", oldest)
+	all := captured(t, "gh-axi-runs.tsv")
+	// The earlier list: the captured one before its two newest runs.
+	f.write("gh-axi.stdout", all[strings.Index(all, "52345109551"):])
 	f.check(0)
 
-	middle := strings.Index(all, `"databaseId":51836358037`)
-	start := strings.LastIndex(all[:middle], `{"attempt"`)
-	f.write("gh.stdout", all[:start]+edit(t, all[start:], `"conclusion":"success"`, `"conclusion":"failure"`))
+	// The second newest run failed on its second attempt.
+	f.write("gh-axi.stdout", edit(t, all, "success\t2026-12-28T17:42:09Z\t1", "failure\t2026-12-28T17:42:09Z\t2"))
 	out := f.check(0)
-	equal(t, out, changed(`Deploy,"`+newestRun+`","scheduled run 51792464472 success, created 2026-12-25T13:28:56Z"`,
-		`Deploy,"scheduled run 51836358037 failure, created 2026-12-25T19:27:01Z",""`))
+	equal(t, out, changed(`Deploy,"`+newestRun+`","scheduled run 52345109551 success, created 2026-12-28T17:13:55Z"`,
+		`Deploy,"scheduled run 52350111379 failure, created 2026-12-28T17:42:09Z, attempt 2",""`))
 
 	out = f.check(0)
 	equal(t, out, "")

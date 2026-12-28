@@ -1,0 +1,25 @@
+218150	disabled_manually	Go
+354871894	active	Acceptance Tests
+319663245	active	Agentic Maintenance
+448630653	active	Auto-merge Bug Fixer PRs
+171817935	active	Bump Go
+1208059	active	Code Scanning
+319663246	active	Copilot Setup Steps
+389529352	active	Dependabot PR Triage Scheduler
+323696448	active	Dependabot PR Triage (skills-driven)
+54774190	active	Deployment
+25016	active	Unit and Integration Tests
+176555307	active	Go Vulnerability Check
+309969703	active	Issue Triage (skills-driven)
+925645	active	Lint
+324462508	active	Spam Eval
+235328802	active	Issue Triaging
+235394921	active	PR Triaging
+235328803	active	Triage Scheduled Tasks
+398024585	active	Windows cache experiment - do not merge
+282474993	active	Copilot
+201707557	active	Copilot code review
+182497967	active	Copilot cloud agent
+132478870	active	Dependabot Updates
+438995603	active	Dependabot Reachability
+214673364	active	Dependency Graph

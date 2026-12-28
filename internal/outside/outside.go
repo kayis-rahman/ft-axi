@@ -1,7 +1,7 @@
 // Package outside reads things you wait on from others (App Store
 // reviews, scheduled GitHub workflow runs) and reports what differs from the
 // last reading, and reads each app's status on each store and what was said
-// about it. It runs only reading commands of asc and gh and gets public store
+// about it. It runs only reading commands of asc and gh-axi and gets public store
 // pages, so it can never send or submit anything.
 package outside
 
@@ -12,10 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,7 +42,7 @@ type Wait struct {
 	App     string `json:"app,omitempty"`
 	Version string `json:"version,omitempty"`
 
-	// Repo (owner/name) and Workflow (file or name) are for gh-schedule.
+	// Repo (owner/name) and Workflow (ID, file or name) are for gh-schedule.
 	Repo     string `json:"repo,omitempty"`
 	Workflow string `json:"workflow,omitempty"`
 }
@@ -202,7 +204,12 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		if first, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n"); first != "" {
+		said := strings.TrimSpace(stderr.String())
+		if said == "" {
+			// gh-axi prints its errors on stdout.
+			said = strings.TrimSpace(string(out))
+		}
+		if first, _, _ := strings.Cut(said, "\n"); first != "" {
 			return nil, fmt.Errorf("%s: %s", name, first)
 		}
 		return nil, fmt.Errorf("%s: %w", name, err)
@@ -269,39 +276,85 @@ func readReview(ctx context.Context, w Wait) (reading, error) {
 }
 
 func readSchedule(ctx context.Context, w Wait) (reading, error) {
-	raw, err := run(ctx, "gh", "run", "list", "--repo", w.Repo, "--workflow", w.Workflow,
-		"--event", "schedule", "--limit", runLimit,
-		"--json", "databaseId,status,conclusion,createdAt,attempt")
+	workflow, err := workflowRef(ctx, w)
 	if err != nil {
 		return reading{}, err
 	}
-	var runs []struct {
-		ID         int64  `json:"databaseId"`
-		Status     string `json:"status"`
-		Conclusion string `json:"conclusion"`
-		Created    string `json:"createdAt"`
-		Attempt    int    `json:"attempt"`
-	}
-	if err := json.Unmarshal(raw, &runs); err != nil {
-		return reading{}, fmt.Errorf("gh output: %w", err)
+	// gh-axi run list prints no status, conclusion or creation time, so this
+	// asks the API.
+	runs, err := apiLines(ctx, "repos/"+w.Repo+"/actions/workflows/"+workflow+"/runs?event=schedule&per_page="+runLimit,
+		".workflow_runs[] | [.id, .status, .conclusion, .created_at, .run_attempt] | @tsv", 5)
+	if err != nil {
+		return reading{}, err
 	}
 	r := reading{Summary: "no scheduled run"}
 	for i, x := range runs {
-		result := x.Status
-		if x.Status == "completed" {
-			result = x.Conclusion
+		id, status, conclusion, created := x[0], x[1], x[2], x[3]
+		attempt, err := strconv.Atoi(x[4])
+		if err != nil {
+			return reading{}, fmt.Errorf("gh-axi output: %w", err)
 		}
-		sum := fmt.Sprintf("scheduled run %d %s, created %s", x.ID, result, x.Created)
-		if x.Attempt > 1 {
-			sum += fmt.Sprintf(", attempt %d", x.Attempt)
+		result := status
+		if status == "completed" {
+			result = conclusion
 		}
-		// gh lists the newest run first.
+		sum := fmt.Sprintf("scheduled run %s %s, created %s", id, result, created)
+		if attempt > 1 {
+			sum += fmt.Sprintf(", attempt %d", attempt)
+		}
+		// The API lists the newest run first.
 		if i == 0 {
 			r.Summary = sum
 		}
-		if x.Status == "completed" && !slices.Contains([]string{"success", "skipped", "neutral"}, x.Conclusion) {
-			r.Failed = append(r.Failed, failure{ID: fmt.Sprintf("%d/%d", x.ID, x.Attempt), Summary: sum})
+		if status == "completed" && !slices.Contains([]string{"success", "skipped", "neutral"}, conclusion) {
+			r.Failed = append(r.Failed, failure{ID: fmt.Sprintf("%s/%d", id, attempt), Summary: sum})
 		}
 	}
 	return r, nil
+}
+
+// workflowRef is what the API takes in a workflow's place: its ID or file name.
+// A display name is looked up among the active workflows.
+func workflowRef(ctx context.Context, w Wait) (string, error) {
+	_, err := strconv.ParseInt(w.Workflow, 10, 64)
+	if err == nil || strings.HasSuffix(w.Workflow, ".yml") || strings.HasSuffix(w.Workflow, ".yaml") {
+		return url.PathEscape(w.Workflow), nil
+	}
+	all, err := apiLines(ctx, "repos/"+w.Repo+"/actions/workflows?per_page=100",
+		".workflows[] | [.id, .state, .name] | @tsv", 3, "--paginate")
+	if err != nil {
+		return "", err
+	}
+	var ids []string
+	for _, x := range all {
+		if x[1] == "active" && strings.EqualFold(x[2], w.Workflow) {
+			ids = append(ids, x[0])
+		}
+	}
+	if len(ids) != 1 {
+		return "", fmt.Errorf("%d active workflows named %q: give its ID or file name", len(ids), w.Workflow)
+	}
+	return ids[0], nil
+}
+
+// apiLines reads one GitHub API path with gh-axi and splits each line jq prints
+// into its tab-separated fields. Without --full gh-axi cuts long output short.
+func apiLines(ctx context.Context, path, jq string, fields int, more ...string) ([][]string, error) {
+	raw, err := run(ctx, "gh-axi", append([]string{"api", path, "--full", "--jq", jq}, more...)...)
+	if err != nil {
+		return nil, err
+	}
+	var lines [][]string
+	for line := range strings.Lines(string(raw)) {
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" {
+			continue
+		}
+		x := strings.Split(line, "\t")
+		if len(x) != fields {
+			return nil, fmt.Errorf("gh-axi output: unexpected line %q", line)
+		}
+		lines = append(lines, x)
+	}
+	return lines, nil
 }
