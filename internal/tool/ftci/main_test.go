@@ -348,6 +348,37 @@ func TestLogsKeepsTheStartAndTheEndOfALongFailure(t *testing.T) {
 		"  Unsigned archive,Process completed with exit code 1.\n", "--lines 0` for every failing line")
 }
 
+// A step can fail without printing why. Both logs here are the real readings
+// with the lines that gave the reason cut out.
+func TestLogsShowsTheEndOfAStepThatGaveNoReason(t *testing.T) {
+	o := newOutside(t)
+	o.pullRequest(true)
+	o.answers["gh api repos/example/game/actions/jobs/32"] = `{"id":32,"steps":[]}`
+	var quiet []string
+	for _, line := range strings.Split(file(t, "job.log"), "\n") {
+		if !strings.Contains(line, "FAIL") && !strings.Contains(line, "mac_env_test.go") {
+			quiet = append(quiet, line)
+		}
+	}
+	o.answers["gh api repos/example/game/actions/jobs/32/logs --allow-escape-sequences"] = strings.Join(quiet, "\n")
+	circle := file(t, "circle-output.json")
+	reason, end := strings.Index(circle, "--- FAIL"), strings.Index(circle, "Exited with code")
+	o.answers["circleci job output list https://app.circleci.com/workflow/aaaa/job/bbbb --json"] = circle[:reason] + circle[end:]
+	out, code := o.run("logs", "12", "--repo", "example/game", "--lines", "0")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	// Two lines of GitHub's failed step, then the last 15 of CircleCI's, of which
+	// one is a repeat.
+	want(t, out,
+		"lines[16]{check,line}:\n  Unsigned archive,\"platform-build: the cached slim ios template does not match",
+		"  Unsigned archive,Process completed with exit code 1.\n  \"ci/circleci: tests\",Ran 5 tests in 26.855s\n",
+		"  \"ci/circleci: tests\",OK (x2)\n",
+		"  \"ci/circleci: tests\",Exited with code exit status 1\n")
+	// The step's script and environment are echoed before it runs.
+	unwanted(t, out, "go -C tools/platform-build", "JOBS: 4")
+}
+
 func TestLogsSaysWhyAJobThatNeverStartedFailed(t *testing.T) {
 	o := newOutside(t)
 	o.pullRequest(true)
