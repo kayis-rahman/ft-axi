@@ -209,8 +209,11 @@ func TestPageRetriesWhileColabIsFullAndChargesNothing(t *testing.T) {
 	t.Setenv("FAKE_COLAB_FULL", "L4 A100")
 	send(w, "POST", "/start", "")
 	s := waitState(t, w, func(s webState) bool { return len(callsTo(t, r.log, "new")) >= 4 && s.State == "waiting" })
-	if s.Used != 0 || !strings.HasPrefix(s.Note, "Colab grants no L4 or A100 now.") {
+	if s.Used != 0 || !strings.HasPrefix(s.Note, "Colab grants no L4 or A100 now: no free machine. Trying again every") {
 		t.Errorf("used %f, note %q", s.Used, s.Note)
+	}
+	if strings.Contains(s.Note, "already holds a GPU") {
+		t.Errorf("also named a held GPU in %q", s.Note)
 	}
 	// Seen live on 2026-12-25: the waiting page still showed the A100's rate.
 	if s.GPU != "" || s.Rate != 0 {
@@ -251,6 +254,53 @@ func TestPageSaysRequestingUntilColabGrantsAGPU(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitState(t, w, in("ready"))
+}
+
+// Intent: the page tells a 412 refusal (this account already holds a GPU)
+// apart from a 503 refusal (no free machine), while waiting and when stopped.
+func TestPageNoteNamesWhyColabRefused(t *testing.T) {
+	const held, noMachine = "this account already holds a GPU", "no free machine"
+	for _, c := range []struct {
+		name, want, not string
+		refuse          func(t *testing.T, r *chatRun)
+	}{
+		{"412", held, noMachine, func(t *testing.T, r *chatRun) {
+			t.Setenv("FAKE_COLAB_LIMIT", "1")
+			full(t, r.sessions)
+		}},
+		{"503", noMachine, held, func(t *testing.T, _ *chatRun) { t.Setenv("FAKE_COLAB_FULL", "L4 A100") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Run("waiting", func(t *testing.T) {
+				r, w := newPage(t, 5)
+				w.retry = 50 * time.Millisecond
+				c.refuse(t, r)
+				send(w, "POST", "/start", "")
+				s := waitState(t, w, func(s webState) bool {
+					return s.State == "waiting" && strings.Contains(s.Note, "Colab grants no L4 or A100 now: "+c.want+".")
+				})
+				if strings.Contains(s.Note, c.not) {
+					t.Errorf("also said %q in %q", c.not, s.Note)
+				}
+				if s.Used != 0 || !strings.Contains(s.Note, "Trying again every") {
+					t.Errorf("used %f, note %q", s.Used, s.Note)
+				}
+			})
+			t.Run("stopped", func(t *testing.T) {
+				r, w := newPage(t, 5)
+				c.refuse(t, r)
+				w.Once = true
+				send(w, "POST", "/start", "")
+				s := waitState(t, w, in("stopped"))
+				if want := "Colab grants no L4 or A100 now: " + c.want + "."; s.Note != want {
+					t.Errorf("note %q, want %q", s.Note, want)
+				}
+				if got := callsTo(t, r.log, "new"); len(got) != 2 {
+					t.Errorf("rented %q, want L4 and A100", got)
+				}
+			})
+		})
+	}
 }
 
 // The page's Stop button releases the runtime at once.

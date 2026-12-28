@@ -151,7 +151,7 @@ func (w *Web) run(ctx context.Context, cancel context.CancelCauseFunc, questions
 		}
 		w.mu.Lock()
 		w.state, w.gpu = "waiting", ""
-		w.note = fmt.Sprintf("Colab grants no L4 or A100 now. Trying again every %s; nothing is being spent.", short(w.retry))
+		w.note = fmt.Sprintf("Colab grants no L4 or A100 now: %s. Trying again every %s; nothing is being spent.", refusal(err), short(w.retry))
 		w.mu.Unlock()
 		select {
 		case <-ctx.Done():
@@ -181,7 +181,7 @@ func (w *Web) run(ctx context.Context, cancel context.CancelCauseFunc, questions
 	case ctx.Err() != nil:
 		w.note = "Stopped."
 	case err != nil && NoGPU(err):
-		w.note = "Colab grants no L4 or A100 now."
+		w.note = fmt.Sprintf("Colab grants no L4 or A100 now: %s.", refusal(err))
 	case err != nil:
 		w.note, _, _ = strings.Cut("Stopped on an error: "+redact(err.Error()), "\n")
 	default:

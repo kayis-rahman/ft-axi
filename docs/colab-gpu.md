@@ -109,7 +109,7 @@ Audio is one-shot like the other jobs, never a standing service.
 `chat` serves the model the [settings file](settings.md) names with llama.cpp, the build picked by the GPU's memory, and answers one question a line, keeping the conversation.
 It is for your own use only: the model server listens on the runtime's own localhost, questions travel through the colab CLI, and no link or proxy is opened, as Colab's terms require.
 
-It starts an L4 (2.73 compute units an hour). When Colab has no free L4 it asks before taking an A100 (9.59 units an hour); `--gpu a100` takes one directly. A program, whose input is not a terminal, is never asked: it is refused unless it passed `--a100`, which takes the A100 without asking.
+It starts an L4 (2.73 compute units an hour). When Colab refuses an L4, saying whether it has no free machine or the account already holds a GPU, it asks before taking an A100 (9.59 units an hour); `--gpu a100` takes one directly. A program, whose input is not a terminal, is never asked: it is refused unless it passed `--a100`, which takes the A100 without asking.
 The chat rents nothing while it asks.
 Each build in the settings names the GPU memory it needs, its window in tokens and its files. `--gpu t4` is the only way to a T4.
 
@@ -183,7 +183,7 @@ The page relays each question through the colab CLI as the terminal chat does; n
 Colab's FAQ bars using a web page as the main way in only for runtimes without a paid compute-unit balance, so keep a positive balance.
 
 The runtime starts once the page is up, stops after 5 minutes without a question (or with the Stop button), and the page's Start button rents a new one with a new conversation.
-When no L4 is free it takes an A100 without asking. While Colab grants neither, it tries again every minute until it has one or you press Stop; a refused attempt costs nothing.
+When Colab refuses an L4 it takes an A100 without asking. While Colab refuses both, the page says whether there is no free machine or the account already holds a GPU, and tries again every minute until it has one or you press Stop; a refused attempt costs nothing.
 `--max-units` (default 5) caps what one server spends across all its runtimes, counted from rental time at the hourly rates above; restarting the command starts the count again.
 The command keeps running between runtimes; end it with Ctrl-C, which also stops a running one.
 
