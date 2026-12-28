@@ -436,7 +436,8 @@ func TestCellRunsTheCommandAfterSetup(t *testing.T) {
 			}
 			script := strings.Join(notebook.Cells[0].Source[1:], "") // without %%bash
 			cmd := exec.Command("bash", "-c", strings.ReplaceAll(script, "/content", content))
-			cmd.Env = slices.DeleteFunc(cmd.Env, func(v string) bool { return strings.HasPrefix(v, "GIT_") })
+			// GIT_AUTHOR_NAME and friends outrank the identity the cell commits with.
+			cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
 			said, err := cmd.Output()
 			if err != nil {
 				t.Fatalf("%v: %s", err, said)
