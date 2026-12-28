@@ -1,6 +1,6 @@
 // Package ftci is `ft-axi ci`: what waits for a runner and what free quota is
-// left, where a pull request check ran and why, and the failing lines of its
-// log. It reads only.
+// left, where a pull request check ran and why, the failing lines of its log,
+// and whether a repository's workflows keep to its stage table. It reads only.
 package ftci
 
 import (
@@ -24,7 +24,7 @@ var repoFlag = axi.Flag{Name: "repo", Value: "OWNER/NAME", Def: "", Help: "the r
 
 // Spec is the tool's command table.
 var Spec = axi.Tool{
-	Description: "Show what CI waits for and the free quota left, why a pull request check ran where it did, and the failing lines of its log. It reads only.",
+	Description: "Show what CI waits for and the free quota left, why a pull request check ran where it did, the failing lines of its log, and where a repository's workflows miss its stage table. It reads only.",
 	Commands: []*axi.Command{
 		{Name: "why", Args: "<pr> [check]", Summary: "say where each check of a pull request ran and what decided it; name a check for its whole rule", Min: 1, Max: 2,
 			Flags:    []axi.Flag{repoFlag},
@@ -33,9 +33,13 @@ var Spec = axi.Tool{
 			Flags: []axi.Flag{repoFlag,
 				{Name: "lines", Value: "N", Def: 30, Help: "most lines per check; 0 shows every failing line"}},
 			Examples: []string{"{} logs 12", "{} logs 12 tests --lines 0"}},
+		{Name: "audit", Summary: "list what each stage runs and fail on a missing size label, a check back on an earlier stage or a tool downloaded per job",
+			Flags:    []axi.Flag{{Name: "repo", Value: "OWNER/NAME", Def: "", Help: "one repository (default: those in the settings file)"}},
+			Examples: []string{"{} audit", "{} audit --repo example/app"}},
 	},
 	Notes: `Alone, {} lists the queued GitHub jobs of the repositories in the settings file's "ci"
-section (docs/ci.md) and the free quota left there. why and logs need no settings. All of it reads
+section (docs/ci.md) and the free quota left there. why, logs and audit --repo need no settings. audit reads each default branch's workflows and the
+"CI stages" table in AGENTS.md or CLAUDE.md, and exits 1 on a miss. All of it reads
 through the gh and circleci sign-ins. GitHub's quota needs the gh "user" scope. CircleCI's is summed
 from a usage export, which is asked for once a day at most, since CircleCI allows ten a day.
 `,
@@ -72,15 +76,22 @@ func command(ctx context.Context, c *ci.Client, args []string, out io.Writer) in
 	var err error
 	var d toon.Doc
 	var unread []ci.Unread
-	if call.Command.Name == "why" {
+	missed := 0
+	switch call.Command.Name {
+	case "why":
 		unread, err = why(ctx, c, call, &d)
-	} else {
+	case "logs":
 		unread, err = logs(ctx, c, call, &d)
+	case "audit":
+		missed, unread, err = audit(ctx, c, call, &d)
 	}
 	if err != nil {
 		return axi.Fail(out, err)
 	}
-	return finish(out, &d, unread)
+	if code := finish(out, &d, unread); code != 0 || missed == 0 {
+		return code
+	}
+	return 1
 }
 
 // finish writes the answer, and exits 1 when part of it could not be read.

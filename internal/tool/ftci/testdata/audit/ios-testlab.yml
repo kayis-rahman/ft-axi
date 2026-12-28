@@ -1,0 +1,146 @@
+name: iOS Test Lab (XCUITest, report only)
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit or ref to build (the latest iOS testing build is main)"
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit or ref to build"
+        required: true
+        default: main
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+env:
+  FIREBASE_PROJECT: example-testlab
+  WIF_PROVIDER: projects/1/locations/global/workloadIdentityPools/github/providers/oidc
+  WIF_SERVICE_ACCOUNT: ci@example.iam.gserviceaccount.com
+
+concurrency:
+  group: ios-testlab
+  cancel-in-progress: false
+
+jobs:
+  quota:
+    name: Check the daily Test Lab quota
+    runs-on: [self-hosted, macOS, ARM64, small]
+    timeout-minutes: 10
+    steps:
+      - name: Check out the Go version pin
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            go.mod
+            go.sum
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Go for the release kit
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Sign in to Google Cloud (keyless)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - name: Check the shared daily Test Lab quota
+        uses: example/kit/releasekit/actions/quota@main
+        env:
+          TESTLAB_TOKEN: ${{ steps.auth.outputs.access_token }}
+        with:
+          project: ${{ env.FIREBASE_PROJECT }}
+          devices: '5'
+          count: physical
+          platform: IOS
+          required: 'true'
+
+  testlab:
+    name: Build the device app and run it on Test Lab
+    needs: quota
+    runs-on: [self-hosted, mac-mini-release, large]
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Check free disk space
+        run: bash tools/disk-space-guard.sh 10 /
+
+      - name: Setup .NET SDK (global.json pin)
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth 1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:tools/ci/install-dotnet.sh" > "$RUNNER_TEMP/install-dotnet.sh"
+          bash "$RUNNER_TEMP/install-dotnet.sh" 10.0.403
+
+      - name: Refresh the Godot iOS export
+        run: |
+          set -euo pipefail
+          test -x "$GODOT_BIN"
+          tools/export-ios-xcode-project.sh refresh
+
+      - name: Build the Test Lab bundle (ad-hoc signed, nothing uploaded)
+        id: build
+        run: tools/testlab-ios/build.sh "$RUNNER_TEMP/game-ios-testlab.zip"
+
+      - name: Set up Go for the release kit
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Keep this job's gcloud sign-in private
+        run: echo "CLOUDSDK_CONFIG=$RUNNER_TEMP/gcloud" >> "$GITHUB_ENV"
+
+      - name: Sign in to Google Cloud (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Run Test Lab iOS test
+        id: testlab
+        run: |
+          set -uo pipefail
+          set +e # bash -e would abort on gcloud failure before the exit code is recorded
+          gcloud firebase test ios run \
+            --project "$FIREBASE_PROJECT" \
+            --test "$RUNNER_TEMP/game-ios-testlab.zip" \
+            --device model=iphone16pro,version=18.3,locale=en,orientation=landscape \
+            --device model=iphonese3,version=18.4,locale=en,orientation=landscape \
+            --device model=iphonese3,version=26.3,locale=en,orientation=landscape \
+            --device model=iphone16pro,version=18.3,locale=de,orientation=landscape \
+            --device model=iphonese3,version=26.3,locale=de,orientation=landscape \
+            --timeout 10m \
+            --format=text 2>&1 | tee testlab.log
+          status=${PIPESTATUS[0]}
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Report result
+        if: always() && steps.build.outcome == 'success'
+        uses: example/kit/releasekit/actions/verdict@main
+        with:
+          mode: report
+          exit: ${{ steps.testlab.outputs.exit_code }}
+          log: testlab.log
+          title: Firebase Test Lab (iOS XCUITest)
+          built-from: ${{ github.server_url }}/${{ github.repository }}/commit/${{ inputs.ref }}

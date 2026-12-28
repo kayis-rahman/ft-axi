@@ -1,0 +1,199 @@
+name: CI
+
+on:
+  pull_request:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Ref to check instead of the dispatched branch, e.g. refs/pull/95/head
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: [self-hosted, macOS, ARM64, small]
+    outputs:
+      app: ${{ steps.detect.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          app=true
+          if [ "$EVENT" = pull_request ]; then
+            files="$(git diff --name-only --no-renames "$BASE...$HEAD")"
+            echo "$files"
+            if [ -n "$files" ] && ! echo "$files" | grep -qvxE '\.no-mistakes\.yaml|\.gitleaks\.toml|\.gitleaksignore|docs/.*|\.agents/.*|\.claude/.*|\.planning/.*|\.gitignore|\.lazy\.lua|\.neoconf.*|[^/]+\.md'; then
+              app=false
+            fi
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: steps.detect.outputs.app == 'false'
+        with:
+          node-version: 26.10.0
+      - name: Check formatting of changed docs and config
+        if: steps.detect.outputs.app == 'false'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r -d '' file; do
+            files+=("$file")
+          done < <(git diff --name-only --no-renames --diff-filter=ACMR -z "$BASE...$HEAD")
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No added or modified files to format-check."
+            exit 0
+          fi
+          prettier_version="$(node -p "require('./package.json').devDependencies.prettier.replace(/^[^0-9]*/, '')")"
+          npx --yes "prettier@${prettier_version}" --check --ignore-unknown -- "${files[@]}"
+
+  history-guard:
+    if: github.event_name == 'pull_request'
+    runs-on: [self-hosted, macOS, ARM64, small]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Marked files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: go run ./cmd/historyguard "$BASE" "$HEAD"
+      - name: Personal data and secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        if: success() || failure()
+        run: go run ./cmd/piiscan "$BASE" "$HEAD"
+
+  verify:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: [self-hosted, macOS, ARM64, small]
+    timeout-minutes: 30
+    env:
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.10.0
+          cache: npm
+          cache-dependency-path: package.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: npm install
+      - run: npm run verify
+      - run: npm run build
+      - name: Put PostgreSQL server binaries on PATH
+        run: |
+          bin_dir=/opt/homebrew/opt/postgresql@16/bin
+          test -x "$bin_dir/initdb"
+          echo "$bin_dir" >> "$GITHUB_PATH"
+      - name: Start PostgreSQL
+        run: |
+          set -euo pipefail
+          pgdata="$RUNNER_TEMP/pgdata"
+          port="$(node -e "const s=require('net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})")"
+          initdb -D "$pgdata" -U app --auth=trust --no-sync >/dev/null
+          pg_ctl -D "$pgdata" -l "$RUNNER_TEMP/postgres.log" -w \
+            -o "-p $port -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off -c timezone=UTC" start
+          createdb -h 127.0.0.1 -p "$port" -U app app_test
+          echo "PGDATA_DIR=$pgdata" >> "$GITHUB_ENV"
+          echo "APP_TEST_DATABASE_URL=postgres://app@127.0.0.1:$port/app_test?sslmode=disable&timezone=UTC" >> "$GITHUB_ENV"
+      - name: Warm Go caches
+        run: go mod download && go build ./...
+      - run: npm run test:unit
+      - run: go test -p 1 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - name: Stop PostgreSQL
+        if: always()
+        run: |
+          if [ -n "${PGDATA_DIR:-}" ] && [ -f "$PGDATA_DIR/postmaster.pid" ]; then
+            pg_ctl -D "$PGDATA_DIR" -m immediate stop
+          fi
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: [self-hosted, macOS, ARM64, small]
+    timeout-minutes: 45
+    env:
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.10.0
+          cache: npm
+          cache-dependency-path: package.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: npm install
+      - run: npm run build
+      - name: Build the Go server
+        run: go mod download && go build ./cmd/app
+      - run: npx playwright install chromium
+      - name: Put PostgreSQL server binaries on PATH
+        run: |
+          bin_dir=/opt/homebrew/opt/postgresql@16/bin
+          test -x "$bin_dir/initdb"
+          echo "$bin_dir" >> "$GITHUB_PATH"
+      - name: Smoke test
+        if: github.event_name == 'pull_request'
+        run: npm run test:e2e:smoke
+      - name: Full e2e suite
+        if: github.event_name != 'pull_request'
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 1
+
+  ci-summary:
+    if: always()
+    needs: [changes, verify, e2e]
+    runs-on: [self-hosted, macOS, ARM64, small]
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          VERIFY: ${{ needs.verify.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          [ "$CHANGES" = success ] &&
+            { [ "$VERIFY" = success ] || [ "$VERIFY" = skipped ]; } &&
+            { [ "$E2E" = success ] || [ "$E2E" = skipped ]; }

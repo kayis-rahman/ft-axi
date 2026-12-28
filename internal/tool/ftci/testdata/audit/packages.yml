@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: [self-hosted, macOS, ARM64, medium]
+    timeout-minutes: 45
+    env:
+      GOFLAGS: -modcacherw
+      GOMAXPROCS: 3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Find the headless browser
+        run: |
+          shell=
+          for found in "$HOME"/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell; do
+            if [ -x "$found" ]; then
+              shell=$found
+            fi
+          done
+          if [ -z "$shell" ]; then
+            echo "::error::The runner has no headless browser. Install Playwright's chromium-headless-shell for its account."
+            exit 1
+          fi
+          "$shell" --version
+          {
+            echo "app_TEST_BROWSER=$shell"
+            echo "app_HEADLESS_CHROME=$shell"
+          } >> "$GITHUB_ENV"
+
+      - name: Use an empty HOME on the internal disk
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          scratch=$(mktemp -d /private/tmp/app-ci.XXXXXX)
+          mkdir "$scratch/home" "$scratch/tmp"
+          {
+            echo "SCRATCH=$scratch"
+            echo "GOCACHE=$(HOME="$RUNNER_TEMP/home" go env GOCACHE)"
+            echo "GOMODCACHE=$(HOME="$RUNNER_TEMP/home" go env GOMODCACHE)"
+            echo "GOTMPDIR="
+            echo "HOME=$scratch/home"
+            echo "TMPDIR=$scratch/tmp"
+          } >> "$GITHUB_ENV"
+
+      - name: Limit ffmpeg's threads
+        run: |
+          mkdir "$SCRATCH/bin"
+          real=$(command -v ffmpeg)
+          {
+            echo '#!/bin/bash'
+            echo "real='$real'"
+            cat <<'EOF'
+          args=()
+          input=
+          for arg in "$@"; do
+            if [ "$arg" = -i ]; then
+              args+=(-threads 2)
+              input=1
+            fi
+            args+=("$arg")
+          done
+          n=${#args[@]}
+          if [ -n "$input" ] && [ "${args[n-2]}" != -i ]; then
+            args=("${args[@]:0:n-1}" -threads 2 "${args[n-1]}")
+          fi
+          exec "$real" -filter_threads 2 -filter_complex_threads 2 ${args[@]+"${args[@]}"}
+          EOF
+          } > "$SCRATCH/bin/ffmpeg"
+          chmod +x "$SCRATCH/bin/ffmpeg"
+          echo "$SCRATCH/bin" >> "$GITHUB_PATH"
+
+      - name: Check tools
+        run: |
+          command -v go ffmpeg ffprobe node
+          go version
+
+      - name: Install the browser driver's server
+        run: |
+          npm install --no-audit --no-fund --prefix "$SCRATCH/mcp" chrome-devtools-mcp@latest
+          echo "CHROME_DEVTOOLS_AXI_MCP_PATH=$SCRATCH/mcp/node_modules/.bin/chrome-devtools-mcp" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test
+        run: go test -p 1 -count=1 -timeout 30m ./...
+
+      - name: Remove the temporary folders
+        if: always() && env.SCRATCH != ''
+        run: rm -rf "$SCRATCH"

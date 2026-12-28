@@ -1,0 +1,70 @@
+name: Platform builds
+
+on:
+  pull_request:
+    paths:
+      - export_presets.cfg
+      - project.godot
+      - VERSION
+      - assets/icon/**
+      - ios/**
+      - android-plugin/**
+      - tools/android_release.sh
+      - tools/android_update_plugin.sh
+      - tools/check_android_manifest.sh
+      - tools/check_store_build_clean.sh
+      - tools/check_xcodeproj.sh
+      - tools/heavy_slot.sh
+      - tools/heavy-slot/**
+      - tools/mac_env.sh
+      - tools/release-stamp.sh
+      - tools/release-notes.sh
+      - tools/ft-axi.sh
+      - tools/slim_engine/**
+      - tools/platform-build/**
+      - tools/privacycheck/**
+      - .github/workflows/platform-builds.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JOBS: 4
+
+jobs:
+  ios:
+    name: Unsigned iOS archive
+    runs-on: [self-hosted, game-release, large]
+    timeout-minutes: 60
+    env:
+      GODOT_IOS_TEMPLATE_DIR: /Users/runner/.game-release/export_templates/4.7.2.stable.slim-ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Test the build tool and the path filter
+        run: |
+          go -C tools/platform-build vet ./...
+          go -C tools/platform-build test -count=1 ./...
+      - name: Export and archive, unsigned
+        run: go -C tools/platform-build run . ios
+
+  android:
+    name: Android export
+    needs: ios
+    if: ${{ !cancelled() }}
+    runs-on: [self-hosted, game-release, medium]
+    timeout-minutes: 60
+    env:
+      GODOT_TEMPLATE_DIR: /Users/runner/.game-release/export_templates/4.7.2.stable.slim
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.project.android.builder.sdkDownload=false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Export the app bundle
+        run: go -C tools/platform-build run . android
