@@ -1,15 +1,22 @@
 # CI checks
 
-`ft-axi ci` answers questions about CI without opening a web page. It reads only, and uses the GitHub and CircleCI command-line sign-ins; it never handles a token.
+`ft-axi ci` answers questions about CI without opening a web page. It reads only. All but `status` use the GitHub and CircleCI command-line sign-ins; it never handles a token.
 
 | Command | Answers |
 |---|---|
 | `ft-axi ci` | which GitHub jobs wait for a runner, longest first, and the free quota left |
 | `ft-axi ci why <pr> [check]` | where each check of a pull request ran and what decided it |
 | `ft-axi ci logs <pr> [check]` | the failing lines of the failed checks, from GitHub Actions or CircleCI |
+| `ft-axi ci status` | whether a CI job is running on this computer now |
 | `ft-axi ci audit [--repo OWNER/NAME]` | what each stage runs, and where a repository's workflows miss its stage table |
 
 `why` and `logs` read the repository named by `--repo OWNER/NAME`, or the `origin` of the folder you are in. They and `audit --repo` need no settings.
+
+## A running job
+
+`status` prints `running: true` or `running: false`, and each running job with its runner (`github` or `openrunner`). It reads the process table: a `Runner.Worker`, or `openrunner run`. The job the command itself runs in does not count, so a cleanup job can ask about the others.
+
+A script that must not disturb a job goes on only when it reads `running: false`; a failure or no answer means running. An OpenRunner still waiting for its job counts as running, since it has no separate process for the job.
 
 ## Settings
 

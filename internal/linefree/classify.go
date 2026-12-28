@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/kayis-rahman/ft-axi/internal/cijob"
 )
 
 // Reasons a program is kept, in the order Classify applies them. A program
@@ -207,7 +209,7 @@ func reasonFor(p Proc, in Input, byPID map[int]Proc) (string, string) {
 	case containsAny(name, "simulator", "coresim", "launchd_sim"):
 		return ReasonSimulator, ""
 	// A job runs programs of any name, so they are known by the runner above them.
-	case isRunner(p.Name) || hasAncestor(p, byPID, isRunner):
+	case cijob.IsRunnerName(p.Name) || hasAncestor(p, byPID, cijob.IsRunnerName):
 		return ReasonRunner, ""
 	}
 	if in.HoldsErr == "" {
@@ -247,11 +249,6 @@ func hasAncestor(p Proc, byPID map[int]Proc, match func(string) bool) bool {
 		cur = parent
 	}
 	return false
-}
-
-// isRunner knows GitHub's runner, OpenRunner and CircleCI by name.
-func isRunner(name string) bool {
-	return containsAny(strings.ToLower(name), "runner.", "actions-runner", "openrunner", "circleci")
 }
 
 func containsAny(s string, needles ...string) bool {

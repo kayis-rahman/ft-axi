@@ -24,8 +24,10 @@ var repoFlag = axi.Flag{Name: "repo", Value: "OWNER/NAME", Def: "", Help: "the r
 
 // Spec is the tool's command table.
 var Spec = axi.Tool{
-	Description: "Show what CI waits for and the free quota left, why a pull request check ran where it did, the failing lines of its log, and where a repository's workflows miss its stage table. It reads only.",
+	Description: "Show what CI waits for and the free quota left, why a pull request check ran where it did, the failing lines of its log, where a repository's workflows miss its stage table, and whether a job runs on this computer now. It reads only.",
 	Commands: []*axi.Command{
+		{Name: "status", Summary: "print running: true or false, and each job running on this computer under GitHub's runner\nor OpenRunner; the job the command itself runs in does not count",
+			Examples: []string{"{} status"}},
 		{Name: "why", Args: "<pr> [check]", Summary: "say where each check of a pull request ran and what decided it; name a check for its whole rule", Min: 1, Max: 2,
 			Flags:    []axi.Flag{repoFlag},
 			Examples: []string{"{} why 12", "{} why 12 tests --repo example/app"}},
@@ -38,10 +40,15 @@ var Spec = axi.Tool{
 			Examples: []string{"{} audit", "{} audit --repo example/app"}},
 	},
 	Notes: `Alone, {} lists the queued GitHub jobs of the repositories in the settings file's "ci"
-section (docs/ci.md) and the free quota left there. why, logs and audit --repo need no settings. audit reads each default branch's workflows and the
-"CI stages" table in AGENTS.md or CLAUDE.md, and exits 1 on a miss. All of it reads
+section (docs/ci.md) and the free quota left there. why, logs, status and audit --repo need no settings. audit reads each default branch's workflows and the
+"CI stages" table in AGENTS.md or CLAUDE.md, and exits 1 on a miss. All but status reads
 through the gh and circleci sign-ins. GitHub's quota needs the gh "user" scope. CircleCI's is summed
 from a usage export, which is asked for once a day at most, since CircleCI allows ten a day.
+
+status reads the process table. Read its running line, not the exit status: 0 means the answer
+was read. A script that must not disturb a job treats anything but "running: false", a failure
+included, as running. An OpenRunner still waiting for its job counts as running: it has no
+separate process for the job.
 `,
 }
 
@@ -78,6 +85,8 @@ func command(ctx context.Context, c *ci.Client, args []string, out io.Writer) in
 	var unread []ci.Unread
 	missed := 0
 	switch call.Command.Name {
+	case "status":
+		err = status(&d)
 	case "why":
 		unread, err = why(ctx, c, call, &d)
 	case "logs":
