@@ -13,10 +13,11 @@ The app keeps a committed `VERSION` file (`MAJOR.MINOR.PATCH`) at the folder `--
 Every iOS and Android build of one commit gets the same pair.
 
 - **Build number:** the commit's time in UTC as `YYMMDDHH`, such as `26122721`. It is Android's `versionCode` and Apple's `CFBundleVersion`. Two commits within one hour share a number, and a store refuses the second upload.
-- **Version:** worked out from the tags that name releases, `vX.Y.Z`, in the commit's history:
+- **Version:** worked out from the tags that name releases, `vX.Y.Z`:
   - a commit that carries such a tag is that version;
-  - otherwise the next patch after the newest one, or the next minor when a commit since it is breaking (`feat!:` and the like, or a `BREAKING CHANGE` footer);
-  - `VERSION` instead when nothing is released yet, or when it is higher. Raising it there is how the major version changes.
+  - otherwise the next patch after the newest one in the commit's history, or the next minor when a commit since it is breaking (`feat!:` and the like, or a `BREAKING CHANGE` footer);
+  - `VERSION` instead when no release is in the history yet, or when it is higher. Raising it there is how the major version changes;
+  - a version tagged on any branch, such as a hotfix's, is stepped past: the next patch after it, or the next minor for a breaking change. A commit on an older release line keeps that line's numbers.
 
 Tags with a suffix, such as `v1.2.0-alpha.3`, name an uploaded build and do not change the version.
 

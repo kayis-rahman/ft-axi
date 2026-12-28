@@ -4,7 +4,9 @@
 // does; an upload is refused for a number not above each store's highest, a
 // released version reused or a change without a note; and the notes are
 // gathered by epic for testers and, as a draft, for the public. The store
-// figures are the apps' own on 27 December 2026.
+// figures are the apps' own on 27 December 2026. From the hotfix numbering
+// fix: a commit never gets a version tagged on any branch, while a commit on an
+// older release line keeps its own number.
 package ftrelease
 
 import (
@@ -249,12 +251,61 @@ func TestCheckReadsTheStoresSnapshotAndRefusesWhatItCannotTell(t *testing.T) {
 
 func TestCheckRefusesAReleasedVersionReused(t *testing.T) {
 	a := newApp(t)
-	// Released from a hotfix branch that main never merged.
-	a.git("switch", "-q", "-c", "hotfix")
-	a.commit("2026-12-27T21:30:00Z", "fix: hot")
+	// A commit that carries a release tag is that version, so building it again reuses it.
 	a.git("tag", "v1.0.0")
-	a.git("switch", "-q", "main")
 	has(t, a.run(1, "check"), "version 1.0.0 is already released, as tag v1.0.0")
+}
+
+// hotfix releases each version from its own commit of a branch that main never
+// merges, leaving main checked out.
+func (a app) hotfix(branch string, versions ...string) {
+	a.t.Helper()
+	a.git("switch", "-q", "-c", branch)
+	for _, v := range versions {
+		a.commit("2026-12-28T12:00:00Z", "fix: hot")
+		a.git("tag", "v"+v)
+	}
+	a.git("switch", "-q", "main")
+}
+
+func TestMainStepsPastTheVersionsHotfixesUsed(t *testing.T) {
+	a := newApp(t)
+	a.git("tag", "v1.0.0")
+	a.hotfix("release/1.0", "1.0.1", "1.0.2")
+	a.commit("2026-12-28T13:00:00Z", "fix: on main")
+	has(t, a.run(0, "number"), "version: 1.0.3\n")
+	has(t, a.run(0, "check"), "check: passed")
+}
+
+func TestABreakingChangeStepsToAMinorNoOtherBranchReleased(t *testing.T) {
+	a := newApp(t)
+	a.git("tag", "v1.0.0")
+	a.hotfix("release/1.1", "1.1.0")
+	a.commit("2026-12-28T13:00:00Z", "feat!: new save format")
+	has(t, a.run(0, "number"), "version: 1.2.0\n")
+}
+
+func TestAVERSIONAnotherBranchReleasedIsSteppedPast(t *testing.T) {
+	a := newApp(t)
+	a.hotfix("other", "1.0.0")
+	has(t, a.run(0, "number"), "version: 1.0.1\n")
+
+	a.git("tag", "v1.0.1")
+	a.hotfix("next-major", "2.0.0")
+	a.write("VERSION", "2.0.0\n")
+	a.commit("2026-12-28T13:00:00Z", "chore: version two")
+	has(t, a.run(0, "number"), "version: 2.0.1\n")
+}
+
+func TestAnOlderReleaseLineKeepsItsOwnNumber(t *testing.T) {
+	a := newApp(t)
+	a.git("tag", "v1.0.0")
+	a.git("branch", "release/1.0")
+	a.commit("2026-12-28T09:00:00Z", "feat!: new save format")
+	a.git("tag", "v1.1.0")
+	a.git("switch", "-q", "release/1.0")
+	a.commit("2026-12-28T13:00:00Z", "fix: hot")
+	has(t, a.run(0, "number"), "version: 1.0.1\n")
 }
 
 func TestCheckRefusesAChangeWithoutANote(t *testing.T) {

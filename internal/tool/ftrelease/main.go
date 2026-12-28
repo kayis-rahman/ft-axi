@@ -60,7 +60,7 @@ var Spec = axi.Tool{
 	},
 	Notes: `The build number is the commit's UTC time as YYMMDDHH. The version is the next patch after the
 last vX.Y.Z tag, the next minor after a breaking change, or VERSION when that is higher or nothing
-is released. A change's note is a file release-notes/changes/<name>.json. docs/release.md has both.
+is released; a version tagged on any branch is stepped past. A change's note is a file release-notes/changes/<name>.json. docs/release.md has both.
 set-xcode-number needs asc and a web session its account's owner signed in; it never signs in.
 `,
 }
