@@ -210,6 +210,30 @@ func TestAReadThatFailedIsNeverShownAsNothing(t *testing.T) {
 	want(t, out, "circleci,unknown,unknown,30000", "no reading this period")
 }
 
+// Intent: when GitHub refuses the billing read, say the likely cause and the
+// command that fixes it. The 404 is the answer a live run recorded; another
+// failure must not blame the sign-in.
+func TestARefusedBillingReadSaysHowToFixIt(t *testing.T) {
+	const (
+		billing = "gh api users/example/settings/billing/usage?year=2026&month=12"
+		fix     = "gh auth refresh -h github.com -s user"
+	)
+	o := newOutside(t)
+	o.queue()
+	o.quotas()
+	o.fails[billing] = "gh: Not Found (HTTP 404)"
+	out, code := o.run()
+	if code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	want(t, out, "github-actions,unknown,unknown,2000", "likely lacks the user scope", fix)
+
+	o.fails[billing] = "gh: HTTP 502"
+	out, _ = o.run()
+	want(t, out, "gh: HTTP 502")
+	unwanted(t, out, fix)
+}
+
 const workflow = `name: Tests
 on:
   pull_request:
