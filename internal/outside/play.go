@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf16"
 )
@@ -160,18 +161,24 @@ func googleMessage(body []byte) string {
 	return ""
 }
 
-// playSources reads those of a listing's releases and reviews that want picks.
-// pending names the releases that are not yet out, such as
-// "production IN_REVIEW".
-func playSources(ctx context.Context, access PlayAccess, pkg string, token func() playToken, want pick) (sources []Source, pending string) {
-	if want(sourceReleases) {
-		var items []Item
-		var waiting []string
+// playSources reads those of a listing's releases, reviews and versions that
+// want picks; versions is nil when not picked. pending names the releases that
+// are not yet out, such as "production IN_REVIEW".
+func playSources(ctx context.Context, access PlayAccess, pkg string, token func() playToken, want pick) (sources []Source, pending string, versions *Versions) {
+	// The releases and the versions come from the same answers.
+	releases := sync.OnceValues(func() ([]playRelease, error) {
 		t := token()
-		err := t.err
-		if err == nil {
-			items, waiting, err = playReleases(ctx, t.value, pkg)
+		if t.err != nil {
+			return nil, t.err
 		}
+		return playReleases(ctx, t.value, pkg)
+	})
+	if want(sourceVersions) {
+		versions = playVersions(releases())
+	}
+	if want(sourceReleases) {
+		all, err := releases()
+		items, waiting := releaseItems(all)
 		sources, pending = append(sources, source(sourceReleases, items, err)), strings.Join(waiting, ", ")
 	}
 	if want(sourceReviews) {
@@ -183,15 +190,20 @@ func playSources(ctx context.Context, access PlayAccess, pkg string, token func(
 		}
 		sources = append(sources, source(sourceReviews, items, err))
 	}
-	return sources, pending
+	return sources, pending, versions
 }
 
-func playReleases(ctx context.Context, token, pkg string) (items []Item, pending []string, err error) {
-	items = []Item{}
+// playRelease is one release on a track, with its version codes.
+type playRelease struct {
+	track, name, state string
+	codes              []int
+}
+
+func playReleases(ctx context.Context, token, pkg string) (all []playRelease, err error) {
 	for _, track := range playTracks {
 		body, err := playDo(ctx, http.MethodGet, playAPI+url.PathEscape(pkg)+"/tracks/"+track+"/releases", token, nil)
 		if err != nil {
-			return nil, nil, fmt.Errorf("the %s track: %w", track, err)
+			return nil, fmt.Errorf("the %s track: %w", track, err)
 		}
 		if len(body) == 0 {
 			continue
@@ -206,27 +218,64 @@ func playReleases(ctx context.Context, token, pkg string) (items []Item, pending
 			} `json:"releases"`
 		}
 		if err := json.Unmarshal(body, &answer); err != nil {
-			return nil, nil, fmt.Errorf("the %s track's answer: %w", track, err)
+			return nil, fmt.Errorf("the %s track's answer: %w", track, err)
 		}
 		for _, r := range answer.Releases {
 			state, ok := strings.CutPrefix(r.State, lifecyclePrefix)
 			if !ok {
-				return nil, nil, fmt.Errorf("the %s track's answer has a release without a state", track)
+				return nil, fmt.Errorf("the %s track's answer has a release without a state", track)
 			}
-			var versions []string
+			release := playRelease{track: track, name: r.Name, state: state}
 			for _, a := range r.Artifacts {
-				versions = append(versions, strconv.Itoa(a.Version))
+				release.codes = append(release.codes, a.Version)
 			}
-			title := track + " " + r.Name
-			// The state is part of the ID so that a change of it reads as new.
-			id := strings.Join([]string{track, r.Name, strings.Join(versions, ","), state}, "/")
-			items = append(items, Item{ID: id, Title: title, Text: state})
-			if state != "PUBLISHED" && state != "DRAFT" {
-				pending = append(pending, track+" "+state)
+			all = append(all, release)
+		}
+	}
+	return all, nil
+}
+
+func releaseItems(releases []playRelease) (items []Item, pending []string) {
+	items = []Item{}
+	for _, r := range releases {
+		var codes []string
+		for _, c := range r.codes {
+			codes = append(codes, strconv.Itoa(c))
+		}
+		// The state is part of the ID so that a change of it reads as new.
+		id := strings.Join([]string{r.track, r.name, strings.Join(codes, ","), r.state}, "/")
+		items = append(items, Item{ID: id, Title: r.track + " " + r.name, Text: r.state})
+		if r.state != "PUBLISHED" && r.state != "DRAFT" {
+			pending = append(pending, r.track+" "+r.state)
+		}
+	}
+	return items, pending
+}
+
+// playVersions takes, of the published releases, the one with the highest
+// version code on the production track and on the testing tracks. The answers
+// hold no upload date.
+func playVersions(releases []playRelease, err error) *Versions {
+	if err != nil {
+		return &Versions{State: stateUnread, Why: err.Error()}
+	}
+	v := &Versions{State: stateRead}
+	var nightly, production int
+	for _, r := range releases {
+		if r.state != "PUBLISHED" {
+			continue
+		}
+		newest, to := &nightly, &v.Nightly
+		if r.track == "production" {
+			newest, to = &production, &v.Production
+		}
+		for _, code := range r.codes {
+			if code > *newest {
+				*newest, *to = code, &Version{Version: r.name, Build: strconv.Itoa(code)}
 			}
 		}
 	}
-	return items, pending, nil
+	return v
 }
 
 // playReviews reads the monthly review reports, newest month first, until it has

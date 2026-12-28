@@ -1,7 +1,8 @@
 // The intent under test, as asked for the store panel: the daily store read
 // saves each app's nightly (the newest build sent to testers) and production
 // (the version released to the public) from the stores, only reading; Google
-// Play is named as pending while its versions are not read.
+// Play is named as pending on a Mac with no Play key. play_test.go covers the
+// Play versions read with one.
 //
 // asc-builds-nightly.json and asc-versions.json are captured from asc 7.19.2,
 // with identifiers replaced and unused fields dropped. No app had a released
@@ -71,7 +72,7 @@ func versionsOf(t *testing.T, s outside.Snapshot, app, store string) string {
 
 const (
 	nightly91 = `{"version":"1.0.0","build":"91","date":"2026-12-27T05:58:42-08:00"}`
-	playLine  = `["pending","Google Play versions are not read yet",false,null,null]` + "\n"
+	playLine  = `["pending","Google Play versions need a Play key",false,null,null]` + "\n"
 )
 
 func TestSaveKeepsEachAppsNightlyAndProduction(t *testing.T) {

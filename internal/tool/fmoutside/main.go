@@ -57,11 +57,12 @@ and crashes (the API key) and the messages of its latest App Review submission (
 show", only while "asc web auth status" says the cached Apple session is live; it never signs in),
 and the comments of an itch.io page and reviews of a public TapTap page. It also reads each App
 Store app's nightly (the newest processed, unexpired iOS build in TestFlight) and production (the
-iOS version on sale) with "asc builds list" and "asc versions list" (the API key). Google Play
-versions are not read yet and are "pending", which is not unread. With "play_key_file" in the
-settings it also reads, for each app on Google Play, the releases of its production, open, closed
-and internal tracks and the reviews in the account's monthly reports ("play_reports_bucket"), which
-Google writes 3 to 7 days late. It only reads and posts no reply. It saves all of it in
+iOS version on sale) with "asc builds list" and "asc versions list" (the API key). With
+"play_key_file" in the settings it also reads, for each app on Google Play, the releases of its
+production, open, closed and internal tracks, from them its nightly (the published testing release
+with the highest version code) and production (the same on the production track), and the reviews in the account's monthly reports ("play_reports_bucket"), which
+Google writes 3 to 7 days late. Without the key Google Play versions are "pending", which is not
+unread. It only reads and posts no reply. It saves all of it in
 ~/Library/Application Support/fm-stores/: snapshot.json, one history/DAY.json a day and seen.json,
 readable by the owner only. An item is "new" in the first read that shows it. A listing status,
 its versions or a source that cannot be read has state "unread" and keeps what it last showed,

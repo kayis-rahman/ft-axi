@@ -84,6 +84,9 @@ func untouched(t *testing.T, s outside.Snapshot, but ...string) string {
 	for _, l := range s.Stores {
 		sources := l.Sources
 		l.Sources = nil
+		if slices.Contains(but, l.App+" "+l.Store+" versions") {
+			l.Versions = nil
+		}
 		raw, err := json.Marshal(l)
 		if err != nil {
 			t.Fatal(err)
