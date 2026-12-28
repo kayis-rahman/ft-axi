@@ -77,7 +77,7 @@ A cache for a Linux computer goes in `linuxCaches` in `internal/cachetrim/linux.
 
 Caches stay on its internal disk, each in its tool's standard per-user folder. No shell setting moves them, and `link` has nothing to do there. In a checkout run `go run ./cmd/ft-axi install --unsigned` (no certificate or keychain; `docs/install.md`), then `ft-axi cache install`, and use `ft-axi cache status` to see the folders. Run `install` again after an update; the timer then runs the new program.
 
-The caches in the table above keep their rules and limits, at these folders:
+The caches in the table above keep their rules and limits, except that `go-build` has a ceiling of 8 GB and is trimmed to 4 GB. Their folders are:
 
 | Cache | Location without the extra drives |
 |---|---|
