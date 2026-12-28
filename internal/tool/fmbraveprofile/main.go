@@ -65,22 +65,29 @@ func act(ctx context.Context, call *axi.Call, out, warn io.Writer) error {
 		d.Field("profile", r.Profile)
 		d.Field("state", state)
 		d.Field("url", r.URL)
-		d.List("help", "Run `"+Spec.Name()+" tab open "+r.Profile+" <url> --owner <key>` for a tab of your own")
+		help := []string{"Run `" + Spec.Name() + " tab open " + r.Profile + " <url> --owner <key>` for a tab of your own"}
+		if call.Bool("headed") && braveprofile.Mode(ctx, r.Profile) == "hidden" {
+			d.Field("window", "hidden")
+			help = append(help, "It was already running hidden; `"+Spec.Name()+" show "+r.Profile+" --owner <key>` restarts it as a window")
+		}
+		d.List("help", help...)
 		print()
+	case "show", "hide":
+		return switchWindow(ctx, call, out, warn)
 	case "label":
 		return label(call, out)
 	case "status":
 		st := braveprofile.Status(ctx)
 		var rows [][]any
 		for _, n := range braveprofile.Names() {
-			s := "down"
+			s, mode := "down", ""
 			if st[n].Up {
-				s = "up"
+				s, mode = "up", braveprofile.Mode(ctx, n)
 			}
-			rows = append(rows, []any{n, st[n].Port, s})
+			rows = append(rows, []any{n, st[n].Port, s, mode})
 		}
 		d.Field("count", len(rows))
-		d.Table("profiles", "no profiles", []string{"name", "port", "state"}, rows)
+		d.Table("profiles", "no profiles", []string{"name", "port", "state", "window"}, rows)
 		print()
 	default:
 		return tab(ctx, call, out, warn)

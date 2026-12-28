@@ -18,7 +18,8 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/settings"
 )
 
-const BravePath = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+// BravePath is the browser to launch; tests put a stand-in here.
+var BravePath = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 
 // Profiles is where start puts each profile and how its window is labelled, and
 // CacheDir the folder on another drive for their caches. Use fills both from the
@@ -142,6 +143,16 @@ type Result struct {
 // Start reuses the Brave that holds the profile, on whatever port it answers,
 // and otherwise launches one detached so it outlives this command.
 func Start(ctx context.Context, name string, headed bool) (*Result, error) {
+	// A restart has the profile down for a moment; launching then would undo it.
+	_, unlock, err := lockList()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	return start(ctx, name, headed)
+}
+
+func start(ctx context.Context, name string, headed bool) (*Result, error) {
 	profile, ok := Profiles[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown profile %q (known: %v)", name, Names())

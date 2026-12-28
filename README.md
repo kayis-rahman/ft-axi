@@ -5,7 +5,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | Area | What it does |
 |---|---|
 | `ft-axi sim` | keeps at most one iOS simulator booted and shares it between runs |
-| `ft-axi browser` | starts Brave on a kept sign-in profile and closes each task's tabs when it ends |
+| `ft-axi browser` | starts Brave on a kept sign-in profile and closes each task's tabs when it ends; restarts a hidden one as a window for a person to see |
 | `ft-axi colab` | 3D, video, music and sound jobs, a chat with your own model on a rented Google Colab GPU, and test runs on a Colab machine without one |
 | `ft-axi cache` | keeps shared build caches under size caps, on an hourly timer, on a Mac or Linux |
 | `ft-axi memory` | lists what holds memory and why |

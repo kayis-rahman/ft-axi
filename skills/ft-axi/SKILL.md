@@ -27,6 +27,8 @@ Take turns at the one iOS simulator this Mac keeps booted, across runs.
 Start Brave on a kept sign-in profile and track which task opened each tab, so those tabs close when it ends.
 
 - `ft-axi browser start <profile> [flags]`: start Brave on the profile, or reuse it, and print its CDP URL
+- `ft-axi browser show <profile> [flags]`: restart a hidden browser as a window, or bring its window forward
+- `ft-axi browser hide <profile> [flags]`: restart a window browser hidden
 - `ft-axi browser url <profile>`: print the CDP URL of the Brave holding the profile, else of its listed port
 - `ft-axi browser status`: show which profiles have a running Brave, and its port
 - `ft-axi browser label [profile...]`: set the window name and colour of closed profiles (default: all)
