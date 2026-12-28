@@ -1,0 +1,61 @@
+name: Tests
+
+run-name: ${{ inputs.nightly && 'Nightly' || '' }}
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      nightly:
+        description: "Nightly run; the 4 AM timer sets this"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ inputs.nightly && 'nightly' || github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    if: vars.CI_TIER != 'circleci'
+    runs-on: ${{ vars.CI_TIER == 'github-hosted' && 'ubuntu-latest' || github.event_name == 'push' && fromJSON('["self-hosted","game-release","small"]') || fromJSON('["self-hosted","game-release","medium"]') }}
+    timeout-minutes: ${{ github.event_name == 'push' && 10 || 45 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        if: vars.CI_TIER == 'github-hosted'
+        with:
+          go-version-file: tools/ci-changes/go.mod
+      - name: Decide whether game checks are needed
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: go -C tools/ci-changes run . >> "$GITHUB_OUTPUT" || echo 'game=true' >> "$GITHUB_OUTPUT"
+
+      - name: Install Godot 4.7.2 Mono, .NET and Go (github-hosted tier)
+        if: vars.CI_TIER == 'github-hosted' && steps.changes.outputs.game != 'false'
+        run: |
+          godot="$(tools/ci_install_godot_mono.sh)"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        if: vars.CI_TIER == 'github-hosted' && steps.changes.outputs.game != 'false'
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run smoke tests
+        if: github.event_name == 'push' && steps.changes.outputs.game != 'false'
+        run: tools/run_tests.sh smoke
+
+      - name: Run test batch
+        if: github.event_name != 'push' && steps.changes.outputs.game != 'false'
+        env:
+          GAME_HEADLESS_ONLY: "1"
+        run: tools/run_tests.sh

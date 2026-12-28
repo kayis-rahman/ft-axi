@@ -1,0 +1,74 @@
+name: Guards
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guards-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  assets:
+    runs-on: ${{ vars.CI_TIER == 'github-hosted' && 'ubuntu-latest' || fromJSON('["self-hosted","game-release","small"]') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        if: vars.CI_TIER == 'github-hosted'
+        with:
+          go-version-file: tools/check-assets/go.mod
+      - name: Check the asset rules
+        run: |
+          go -C tools/check-assets vet ./...
+          go -C tools/check-assets test ./...
+          go -C tools/check-assets run . -root ../..
+
+  leaks:
+    runs-on: ${{ vars.CI_TIER == 'github-hosted' && 'ubuntu-latest' || fromJSON('["self-hosted","game-release","small"]') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        if: vars.CI_TIER == 'github-hosted'
+        with:
+          go-version-file: tools/ci-changes/go.mod
+      - name: Decide whether game checks are needed
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: go -C tools/ci-changes run . >> "$GITHUB_OUTPUT" || echo 'game=true' >> "$GITHUB_OUTPUT"
+      - name: Install Godot 4.7.2 Mono and .NET (github-hosted tier)
+        if: vars.CI_TIER == 'github-hosted' && steps.changes.outputs.game != 'false'
+        run: |
+          godot="$(tools/ci_install_godot_mono.sh)"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        if: vars.CI_TIER == 'github-hosted' && steps.changes.outputs.game != 'false'
+        with:
+          dotnet-version: 8.0.x
+      - name: Tour every scene and check for leaks
+        if: steps.changes.outputs.game != 'false'
+        run: tools/check_leaks.sh
+
+  privacy:
+    runs-on: ${{ vars.CI_TIER == 'github-hosted' && 'ubuntu-latest' || fromJSON('["self-hosted","game-release","small"]') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        if: vars.CI_TIER == 'github-hosted'
+        with:
+          go-version: stable
+      - uses: example/kit/releasekit/actions/privacy@main
+        with:
+          mode: check
+      - name: Test the pinned iOS privacy check
+        run: go -C tools/privacycheck test ./...

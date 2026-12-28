@@ -150,10 +150,11 @@ Give an app's builds one version and build number on iOS and Android, check them
 
 ## ci
 
-Show what CI waits for and the free quota left, why a pull request check ran where it did, and the failing lines of its log. It reads only.
+Show what CI waits for and the free quota left, why a pull request check ran where it did, the failing lines of its log, and where a repository's workflows miss its stage table. It reads only.
 
 - `ft-axi ci why <pr> [check] [flags]`: say where each check of a pull request ran and what decided it; name a check for its whole rule
 - `ft-axi ci logs <pr> [check] [flags]`: show only the failing lines of a pull request's failed checks, from GitHub or CircleCI
+- `ft-axi ci audit [flags]`: list what each stage runs and fail on a missing size label, a check back on an earlier stage or a tool downloaded per job
 
 ## install
 

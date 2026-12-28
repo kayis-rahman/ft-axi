@@ -1,0 +1,63 @@
+name: Test Lab rotation (Game)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Which platforms to run"
+        type: choice
+        options: [both, android, ios]
+        default: both
+      release_run_id:
+        description: "Run id of an Android alpha run to test instead of the latest one (optional)"
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: testlab-rotation
+  cancel-in-progress: false
+
+jobs:
+  latest:
+    name: Find the latest testing build
+    runs-on: [self-hosted, macOS, ARM64, small]
+    timeout-minutes: 10
+    outputs:
+      run_id: ${{ steps.pick.outputs.run_id }}
+    steps:
+      - name: Pick the newest Android alpha build record
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERRIDE_RUN_ID: ${{ inputs.release_run_id }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          if [ -n "${OVERRIDE_RUN_ID:-}" ]; then
+            run_id="$OVERRIDE_RUN_ID"
+          else
+            latest_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '[.artifacts[] | select((.name | startswith("game-alpha-build-record-")) and (.expired | not))][0].workflow_run.id // empty')"
+            if [ -z "$latest_id" ]; then
+              echo "SKIPPED, no device tested: no unexpired Android alpha build record." | tee -a "$GITHUB_STEP_SUMMARY"
+              [ "$PLATFORMS" = ios ] && exit 0
+              exit 1
+            fi
+            run_id="$latest_id"
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "Android: testing the bundle built by release run $run_id." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: iOS real devices
+    if: inputs.platforms == '' || inputs.platforms == 'both' || inputs.platforms == 'ios'
+    uses: ./.github/workflows/ios-testlab.yml
+    with:
+      ref: ${{ github.sha }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write

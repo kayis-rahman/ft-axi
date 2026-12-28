@@ -149,6 +149,9 @@ type CI struct {
 	// in Linux minutes. 0 leaves GitHub's quota out.
 	GitHubMinutes int       `json:"github_minutes,omitempty"`
 	CircleCI      *CircleCI `json:"circleci,omitempty"`
+	// OtherRunners are labels of self-hosted runners that are not the pool, so
+	// `ci audit` asks no size label of their jobs.
+	OtherRunners []string `json:"other_runners,omitempty"`
 }
 
 // CircleCI is the CircleCI plan whose credits are counted.
