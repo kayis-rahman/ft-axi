@@ -167,7 +167,11 @@ func (l Lease) join(d Device, argv []string) (*os.File, string, error) {
 			return nil, "", err
 		}
 	}
-	t := ticket{Urgent: l.Urgent, Since: time.Now().UnixNano(), Device: d.Name, Command: strings.Join(argv, " ")}
+	t := ticket{Urgent: l.Urgent, Since: time.Now().UnixNano(), Device: d.Name,
+		// An fm-sim built before tickets were read whole reads only 4096 bytes,
+		// and runs from such a build can share the line. 500 characters fit even
+		// when JSON escapes each as 6 bytes.
+		Command: fmt.Sprintf("%.500s", strings.Join(argv, " "))}
 	name := fmt.Sprintf("%020d-%d.json", t.Since, os.Getpid())
 	pending := filepath.Join(l.pendingDir(), name)
 	f, err := os.OpenFile(pending, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
@@ -196,16 +200,17 @@ func (l Lease) join(d Device, argv []string) (*os.File, string, error) {
 
 // queue lists the runs still waiting, in the order they get the lease: urgent
 // runs first, then the run that has waited longest. A ticket whose run has died
-// is removed.
-func (l Lease) queue() ([]queued, error) {
+// is removed. A ticket that cannot be read is left out of the line and returned
+// in unread by its path, so that it fails no run but its own.
+func (l Lease) queue() (line []queued, unread map[string]error, err error) {
 	entries, err := os.ReadDir(l.queueDir())
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var line []queued
+	unread = map[string]error{}
 	for _, e := range entries {
 		path := filepath.Join(l.queueDir(), e.Name())
 		f, err := os.Open(path)
@@ -213,12 +218,14 @@ func (l Lease) queue() ([]queued, error) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			unread[path] = err
+			continue
 		}
 		t, live, err := readTicket(f, path)
 		f.Close()
 		if err != nil {
-			return nil, err
+			unread[path] = err
+			continue
 		}
 		if live {
 			line = append(line, queued{ticket: t, path: path})
@@ -233,7 +240,7 @@ func (l Lease) queue() ([]queued, error) {
 		}
 		return cmp.Or(cmp.Compare(a.Since, b.Since), strings.Compare(a.path, b.path))
 	})
-	return line, nil
+	return line, unread, nil
 }
 
 // readTicket reads a ticket, and removes it and reports it not live when no
@@ -247,7 +254,7 @@ func readTicket(f *os.File, path string) (ticket, bool, error) {
 		return ticket{}, false, removeIfExists(path)
 	}
 	var t ticket
-	b, err := io.ReadAll(io.NewSectionReader(f, 0, 4096))
+	b, err := io.ReadAll(f)
 	if err != nil {
 		return ticket{}, false, err
 	}
@@ -268,10 +275,20 @@ func removeIfExists(path string) error {
 // first in line tries the lock, so a run that arrives later never takes it ahead.
 func (l Lease) await(ctx context.Context, f *os.File, me string, d Device) error {
 	said := false
+	saidUnread := map[string]bool{}
 	for {
-		line, err := l.queue()
+		line, unread, err := l.queue()
 		if err != nil {
 			return err
+		}
+		if err := unread[me]; err != nil {
+			return err
+		}
+		for path, err := range unread {
+			if !saidUnread[path] {
+				saidUnread[path] = true
+				fmt.Fprintf(l.Log, "fm-sim: skipped a place in line that cannot be read: %v\n", err)
+			}
 		}
 		at := slices.IndexFunc(line, func(q queued) bool { return q.path == me })
 		if at < 0 {

@@ -5,11 +5,14 @@ package simlease
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -438,5 +441,136 @@ func TestPeekSaysWhoHoldsTheLeaseAndCreatesNothing(t *testing.T) {
 	}
 	if held, waiting, err = l.Peek(); err != nil || held != "" || waiting != 0 {
 		t.Errorf("afterwards: held %q, %d waiting, %v", held, waiting, err)
+	}
+}
+
+// waitingTicket puts a ticket in the line and keeps it locked, as a run that is
+// still waiting does, until the returned file is closed.
+func waitingTicket(t *testing.T, dir, content string) (*os.File, string) {
+	t.Helper()
+	queue := filepath.Join(dir, "queue")
+	if err := os.MkdirAll(queue, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(queue, "00000000000000000001-1.json")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		t.Fatal(err)
+	}
+	return f, path
+}
+
+// longRun is an xcodebuild command line that selects tests one by one.
+func longRun(t *testing.T) string {
+	t.Helper()
+	line := psLines(t)[1]
+	for i := range 200 {
+		line += fmt.Sprintf(" -only-testing:DemoUITests/CheckoutTests/testStep%d", i)
+	}
+	return line
+}
+
+// Intent: a queue ticket is read whole however long it is, so a run with a long
+// command line holds its place and fails nobody. An fm-sim that stores the
+// whole command line writes such tickets.
+func TestARunWaitsBehindALongTicket(t *testing.T) {
+	m, dir := newMac(t), t.TempDir()
+	ahead, _ := waitingTicket(t, dir, `{"urgent":false,"since":1,"device":"iPhone 18 Pro","command":"`+longRun(t)+`"}`)
+
+	log, done := make(waitLog, 1), make(chan error, 1)
+	go func() {
+		done <- (Lease{Sys: m, Dir: dir, Log: log, Poll: time.Millisecond}).Run(context.Background(), phone, []string{"true"})
+	}()
+	if line := waits(t, log, done); !strings.Contains(line, "1 run(s) ahead") {
+		t.Errorf("the long ticket lost its place: %q", line)
+	}
+	ahead.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Intent: one ticket that cannot be read does not fail other runs, and the run
+// that skips it says so once.
+func TestAnUnreadableTicketFailsNoOtherRun(t *testing.T) {
+	for name, spoil := range map[string]func(path string) error{
+		"cut off":          func(path string) error { return os.Truncate(path, 40) },
+		"cannot be opened": func(path string) error { return os.Chmod(path, 0) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, dir := newMac(t), t.TempDir()
+			_, bad := waitingTicket(t, dir, `{"urgent":false,"since":1,"device":"iPhone 18 Pro","command":"true"}`)
+			if err := spoil(bad); err != nil {
+				t.Fatal(err)
+			}
+			// Another run holds the lease, so the new run looks at the line many times.
+			release := hold(t, Lease{Sys: m, Dir: dir, Log: &bytes.Buffer{}, Poll: time.Millisecond}, m, phone)
+			var said bytes.Buffer
+			log, done := make(waitLog, 1), make(chan error, 1)
+			go func() {
+				done <- (Lease{Sys: m, Dir: dir, Log: io.MultiWriter(&said, log), Poll: time.Millisecond}).Run(context.Background(), phone, []string{"true"})
+			}()
+			waits(t, log, done)
+			time.Sleep(20 * time.Millisecond)
+			release()
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if n := strings.Count(said.String(), bad); n != 1 {
+				t.Errorf("named the ticket %d times, want once: %q", n, said.String())
+			}
+			if !exists(bad) {
+				t.Error("removed the ticket of a run that is still waiting")
+			}
+		})
+	}
+}
+
+// Intent: a waiting run's ticket fits the 4096 bytes an older fm-sim reads,
+// and the command itself still runs whole.
+func TestALongCommandLeavesAShortTicketAndRunsWhole(t *testing.T) {
+	m, dir := newMac(t), t.TempDir()
+	l := Lease{Sys: m, Dir: dir, Log: &bytes.Buffer{}, Poll: time.Millisecond}
+	release := hold(t, l, m, phone)
+
+	// JSON writes each of these as 6 bytes.
+	long := strings.Repeat("<&>", 3000)
+	got := filepath.Join(t.TempDir(), "got")
+	log, done := make(waitLog, 1), make(chan error, 1)
+	queued := l
+	queued.Log = log
+	go func() {
+		done <- queued.Run(context.Background(), phone, []string{"sh", "-c", `printf %s "$0" > "$1"`, long, got})
+	}()
+	waits(t, log, done)
+	tickets, err := filepath.Glob(filepath.Join(dir, "queue", "*.json"))
+	if err != nil || len(tickets) != 1 {
+		t.Fatalf("tickets in line: %v, %v", tickets, err)
+	}
+	info, err := os.Stat(tickets[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() > 4096 {
+		t.Errorf("the ticket is %d bytes, an older fm-sim reads 4096", info.Size())
+	}
+
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	ran, err := os.ReadFile(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(ran) != long {
+		t.Errorf("the command got %d of %d characters", len(ran), len(long))
 	}
 }
