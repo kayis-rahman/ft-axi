@@ -148,6 +148,7 @@ func TestTheHomeViewReadsThisMacAndChangesNothing(t *testing.T) {
 		"flow_credits: 0 recorded\n",
 		"areas[17]{area,old_name}:\n  sim,fm-sim\n",
 		"cache,fm-cache\n",
+		"  flow walk,none\n",
 		"  flow,none\n",
 		"  release,none\n",
 		"  ci,none\n",
