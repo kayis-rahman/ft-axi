@@ -265,7 +265,7 @@ func run(ctx context.Context, call *axi.Call, stdin *os.File, out io.Writer) err
 	if err != nil {
 		return err
 	}
-	tool, err := newTool(r.idle)
+	tool, err := NewTool(r.idle)
 	if err != nil {
 		return err
 	}
@@ -371,7 +371,8 @@ func wrote(out io.Writer, path string) error {
 	return err
 }
 
-func newTool(idle time.Duration) (*colabgpu.Tool, error) {
+// NewTool is the Colab tool as this computer's account sign-ins and state set it up.
+func NewTool(idle time.Duration) (*colabgpu.Tool, error) {
 	self, selfArgs, err := invocation.Command()
 	if err != nil {
 		return nil, err

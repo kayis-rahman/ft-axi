@@ -38,6 +38,11 @@ type TestJob struct {
 	Command  []string // one word is a shell line; several are one program's arguments
 	Timeout  time.Duration
 	Stop     bool
+
+	// Commit, when set, is asked once a runtime is in hand and before anything
+	// is sent to it; false means the run is not wanted on Colab any more.
+	Commit   func() bool
+	LineWait time.Duration // how long it waited in the heavy-run line first
 }
 
 // testLanes is the accounts in the order test runs ask them.
@@ -420,6 +425,13 @@ func (t *Tool) Test(ctx context.Context, cfg *settings.ColabTest, job TestJob) (
 		return err
 	}
 	defer unlock() // after the release below
+	if job.Commit != nil && !job.Commit() {
+		// An unused new runtime would only be paid for; a warm one stays warm.
+		if reused {
+			return lane.touch(s.Name)
+		}
+		return lane.stop(s.Name)
+	}
 	started := time.Now()
 	keep := false
 	defer func() {
@@ -461,6 +473,10 @@ func (t *Tool) Test(ctx context.Context, cfg *settings.ColabTest, job TestJob) (
 	keep = true
 
 	var d toon.Doc
+	if job.Commit != nil {
+		d.Field("ran", "colab")
+		d.Field("waited_in_line_seconds", int(job.LineWait.Seconds()))
+	}
 	d.Field("exit", output.code)
 	d.Field("seconds", int(time.Since(started).Seconds()))
 	d.Field("account", cmp.Or(lane.Account, "1"))

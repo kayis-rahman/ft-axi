@@ -32,6 +32,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftinstall"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftpermit"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftrelease"
+	"github.com/kayis-rahman/ft-axi/internal/tool/fttest"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
 )
 
@@ -58,6 +59,7 @@ var tools = []tool{
 	{"flow", &ftflow.Spec, ftflow.Main},
 	{"release", &ftrelease.Spec, ftrelease.Main},
 	{"ci", &ftci.Spec, ftci.Main},
+	{"test", &fttest.Spec, fttest.Main},
 }
 
 // own are ft-axi's actions that set a Mac up. They never were programs of
@@ -67,7 +69,7 @@ var own = []tool{
 	{"permit", &ftpermit.Spec, ftpermit.Main},
 }
 
-const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, timers, cache trimming, reports, app release numbers and CI checks. Cache trimming also runs on Linux."
+const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers and CI checks. Cache trimming also runs on Linux."
 
 func main() {
 	name := filepath.Base(os.Args[0])
