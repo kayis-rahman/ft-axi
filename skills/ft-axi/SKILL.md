@@ -1,6 +1,6 @@
 ---
 name: ft-axi
-description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers and CI checks. Cache trimming also runs on Linux. Use it for any of those on a Mac."
+description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks and a GitHub codespace. Cache trimming also runs on Linux. Use it for any of those on a Mac."
 ---
 
 # ft-axi
@@ -179,6 +179,16 @@ Show what CI waits for and the free quota left, why a pull request check ran whe
 Run a test command in the heavy-run line, moving it to Colab when the line has not started it after a wait.
 
 - `ft-axi test run [flags] -- <command>...`: queue the command in the heavy-run line; after --switch-after unstarted, run it on Colab instead
+
+## codespace
+
+Create, start, stop, delete and show the one GitHub codespace of the settings file's repository.
+
+- `ft-axi codespace status`: show the codespace and this month's core-hours, storage and billed amount
+- `ft-axi codespace create`: create it when there is none: 2 cores, stopped after 240 idle minutes, deleted after 30 days stopped; refused unless the $0 budget was checked and nothing is billed this month
+- `ft-axi codespace start`: start it and wait until it is available
+- `ft-axi codespace stop`: stop it and wait until it is shut down; its disk is kept
+- `ft-axi codespace delete <name>`: delete the codespace of that name; refused while GitHub reports uncommitted or unpushed work, or reports nothing about it
 
 ## install
 

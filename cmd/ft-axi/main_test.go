@@ -148,13 +148,14 @@ func TestTheHomeViewReadsThisMacAndChangesNothing(t *testing.T) {
 		"testlab_timer:\n  installed: false\n",
 		"update_timer:\n  installed: false\n",
 		"flow_credits: 0 recorded\n",
-		"areas[19]{area,old_name}:\n  sim,fm-sim\n",
+		"areas[20]{area,old_name}:\n  sim,fm-sim\n",
 		"cache,fm-cache\n",
 		"  flow walk,none\n",
 		"  flow,none\n",
 		"  release,none\n",
 		"  ci,none\n",
 		"  test,none\n",
+		"  codespace,none\n",
 		"  timer update,none\n",
 	} {
 		if !strings.Contains(out, want) {

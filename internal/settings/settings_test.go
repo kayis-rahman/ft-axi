@@ -76,7 +76,7 @@ func TestUnusableSettingsAreAnError(t *testing.T) {
 		"shared label":    {"browser", `{"browser":{"profiles":{"a":{"port":1,"label":"x","colour":"#000001"},"b":{"port":2,"label":"x","colour":"#000002"}}}}`},
 		"shared colour":   {"browser", `{"browser":{"profiles":{"a":{"port":1,"label":"x","colour":"#000001"},"b":{"port":2,"label":"y","colour":"#000001"}}}}`},
 		"no repo owner":   {"codespace", `{"codespace":{"repo":"app"}}`},
-		"budget no day":    {"codespace", `{"codespace":{"repo":"a/b","budget_checked":"yes"}}`},
+		"budget no day":   {"codespace", `{"codespace":{"repo":"a/b","budget_checked":"yes"}}`},
 		"no repos":        {"ci", `{"ci":{"github_owner":"example","repos":[]}}`},
 		"no owner":        {"ci", `{"ci":{"repos":["a"]}}`},
 		"reset day 31":    {"ci", `{"ci":{"github_owner":"example","repos":["a"],"circleci":{"org_id":"x","credits":1,"reset_day":31}}}`},
