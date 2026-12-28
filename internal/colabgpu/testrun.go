@@ -391,7 +391,7 @@ func (t *Tool) Test(ctx context.Context, cfg *settings.ColabTest, job TestJob) (
 		return err
 	}
 	defer os.RemoveAll(work)
-	id := fmt.Sprintf("run-%s-%d", time.Now().UTC().Format("20060102-150405"), os.Getpid())
+	id := fmt.Sprintf("run-%s-%d", time.Now().UTC().Format("20060102-150405.000000000"), os.Getpid())
 	raw, err := testNotebook(id, job.Checkout.Sub, command, cfg.Repos[i])
 	if err != nil {
 		return err

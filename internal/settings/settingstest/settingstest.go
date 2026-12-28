@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kayis-rahman/ft-axi/internal/settings"
@@ -34,6 +35,10 @@ func Example() settings.Settings {
 				{MinGPUMiB: 20000, Context: 65536, Files: []string{model + "middle-00001-of-00002.gguf", model + "middle-00002-of-00002.gguf"}},
 				{MinGPUMiB: 0, Context: 16384, Files: []string{model + "small-00001-of-00002.gguf", model + "small-00002-of-00002.gguf"}},
 			}},
+		ColabTest: &settings.ColabTest{FirstAccount: "2", MonthlyUnits: 30, Account2Floor: 25,
+			Repos: []settings.ColabRepo{{Repo: "example/alpha", Apt: []string{"libfontconfig1"},
+				Tools: []settings.ColabTool{{Name: "go", URL: "https://example.com/go.tar.gz", SHA256: strings.Repeat("0", 64)}},
+				Env:   map[string]string{"PATH": "$TOOLS/go/go/bin:$PATH"}}}},
 		Stores: &settings.Stores{TimeZone: "Europe/Dublin", Apps: []settings.App{
 			{Name: "Alpha", AppStoreID: "1000000001", PlayPackage: "com.example.alpha"},
 			{Name: "Beta", AppStoreID: "1000000002", PlayPackage: "com.example.beta", ItchURL: "https://example.itch.io/beta"},
