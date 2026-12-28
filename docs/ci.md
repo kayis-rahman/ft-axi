@@ -57,9 +57,9 @@ A project keeps the table in its `AGENTS.md`, or `CLAUDE.md`, under a `CI stages
 | `nightly` | a schedule, or a start by hand with a `nightly` input set |
 | `release` | a tag push or a release |
 | `manual` | any other start by hand |
-| `after` | another workflow finishing |
+| `after` | another workflow finishing, or a call from another repository |
 
-A called workflow runs on its caller's stages.
+A called workflow runs on its caller's stages, with its caller's inputs.
 
 ### Misses
 
@@ -78,7 +78,7 @@ Heaviness is what the table says: a large job on `push` passes when its row list
 
 ### What it cannot see
 
-A condition that depends on a step's result counts as possibly true. A script that picks tests by what changed, `paths` filters, what a script downloads and a composite action's own steps are not read. Name a self-hosted runner that is not the pool in `ci.other_runners`, and its jobs need no size label.
+A condition that depends on a step's result counts as possibly true. A script that picks tests by what changed, `paths` filters, what a script downloads and a composite action's own steps and a workflow in another repository are not read; a job that calls one is listed as unread. Name a self-hosted runner that is not the pool in `ci.other_runners`, and its jobs need no size label.
 
 ## What the figures mean
 

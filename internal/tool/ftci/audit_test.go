@@ -143,19 +143,59 @@ func TestAuditPassesAProjectThatKeepsItsTable(t *testing.T) {
 
 func TestAuditTakesACalledJobsStagesFromItsCaller(t *testing.T) {
 	o := newOutside(t)
+	workflows := real(t, "testlab-rotation.yml", "ios-testlab.yml")
+	// The rotation as a nightly one, so the called jobs get a stage their own
+	// file does not have.
+	workflows["testlab-rotation.yml"] = strings.Replace(workflows["testlab-rotation.yml"], "on:\n", "on:\n  schedule: [{cron: '0 3 * * *'}]\n", 1)
 	o.repository(audited, table(
-		"| testlab-rotation.yml / latest | manual | newest build |",
-		"| testlab-rotation.yml / ios | manual | calls Test Lab |",
-		"| ios-testlab.yml / quota | manual | Test Lab quota |",
-		"| ios-testlab.yml / testlab | manual | real devices |",
-	), real(t, "testlab-rotation.yml", "ios-testlab.yml"))
+		"| testlab-rotation.yml / latest | nightly, manual | newest build |",
+		"| testlab-rotation.yml / ios | nightly, manual | calls Test Lab |",
+		"| ios-testlab.yml / quota | nightly, manual | Test Lab quota |",
+		"| ios-testlab.yml / testlab | nightly, manual | real devices |",
+	), workflows)
 
 	out, _ := auditGame(t, o)
 	want(t, out,
-		"example/game,manual,ios-testlab.yml / quota (small); ios-testlab.yml / testlab (large); testlab-rotation.yml / latest (small); testlab-rotation.yml / ios",
+		"example/game,nightly,ios-testlab.yml / quota (small); ios-testlab.yml / testlab (large); testlab-rotation.yml / latest (small); testlab-rotation.yml / ios",
 		"ios-testlab.yml / quota,tools downloaded per job,actions/setup-go",
 		`ios-testlab.yml / testlab,tools downloaded per job,"actions/setup-go, google-github-actions/setup-gcloud"`)
 	unwanted(t, out, "unread")
+}
+
+// The shared release workflows take their runner from the caller.
+func TestAuditSizesACalledJobByTheRunnerItsCallerNames(t *testing.T) {
+	o := newOutside(t)
+	shared := `on:
+  workflow_call:
+    inputs:
+      runs-on: {type: string, default: '"ubuntu-latest"'}
+jobs:
+  play:
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    steps: [{run: make}]
+`
+	o.repository(audited, table(
+		"| release.yml / play | main | calls the shared one |",
+		"| shared.yml / play | main | upload |",
+	), map[string]string{"shared.yml": shared, "release.yml": `on:
+  push: {branches: [main]}
+jobs:
+  play:
+    uses: ./.github/workflows/shared.yml
+    with:
+      runs-on: '["self-hosted","macOS"]'
+`})
+	out, _ := auditGame(t, o)
+	want(t, out, "count: 1 miss", "shared.yml / play,no size label")
+
+	// Alone, as other repositories call it, it takes the default runner.
+	o = newOutside(t)
+	o.repository(audited, table("| shared.yml / play | after | upload |"), map[string]string{"shared.yml": shared})
+	out, code := auditGame(t, o)
+	if code != 0 {
+		t.Errorf("exit %d, want 0:\n%s", code, out)
+	}
+	want(t, out, "example/game,after,shared.yml / play", "misses: 0 misses")
 }
 
 // A runner with no size label can take any job, and the pool then books it as medium.

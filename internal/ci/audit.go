@@ -336,6 +336,15 @@ func (w *workflow) runs() map[string][]outcome {
 		}
 	}
 
+	// One that only other repositories call is judged with its inputs' defaults.
+	if call, ok := w.on["workflow_call"]; ok && len(events) == 0 && len(w.calls) == 0 {
+		env := eventContext("workflow_call", "refs/heads/main", "", nil)
+		for name, def := range mapping(mapping(call)["inputs"]) {
+			env["inputs."+name] = mapping(def)["default"]
+		}
+		events = append(events, event{"after", env})
+	}
+
 	var visit func(id string, seen map[string]bool)
 	visit = func(id string, seen map[string]bool) {
 		j := w.jobs[id]
