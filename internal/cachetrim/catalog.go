@@ -175,6 +175,23 @@ func For(l Layout) []Cache {
 	nuget := first(pathIf(tools, "offload/nuget"), pathIf(home, ".nuget"))
 	add(Cache{Name: "nuget", Path: pathIf(nuget, "packages"), Strategy: ClearIdle, Cap: 5 * GiB, Busy: []string{"dotnet"}})
 
+	// go-rod downloads a browser per revision and, unless told otherwise, gives
+	// every launch a new profile under os.TempDir that stays when the test dies.
+	// A browser is downloaded again when it is missing. Both are spared while a
+	// running process names them.
+	rodHome := pathIf(home, ".cache/rod/browser")
+	add(Cache{
+		Name: "rod-browser", Path: first(pathIf(work, "offload/dot-cache/rod/browser"), rodHome), Default: rodHome,
+		Strategy: Entries, Cap: 2 * GiB, Trim: GiB, MinAge: time.Hour, Busy: []string{"Chromium"}, SpareNamed: true,
+	})
+	profiles := func(name, path string) {
+		add(Cache{Name: name, Path: path, Strategy: Entries, Cap: GiB, Trim: GiB / 2, MinAge: time.Hour, SpareNamed: true})
+	}
+	// Shells on a Mac with a work drive set TMPDIR to its tmp folder, and
+	// launch jobs keep the system's, so profiles collect in both.
+	profiles("rod-profiles", pathIf(l.UserTemp, "rod/user-data"))
+	profiles("rod-profiles-work", pathIf(work, "tmp/rod/user-data"))
+
 	return cs
 }
 

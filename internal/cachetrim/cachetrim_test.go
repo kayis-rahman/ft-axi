@@ -1,6 +1,7 @@
 package cachetrim
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -192,7 +193,7 @@ func TestClearIdleWaitsForBusyAndRemovesReadOnlyFiles(t *testing.T) {
 
 func TestCatalogHasOneRulePerCache(t *testing.T) {
 	seen := map[string]bool{}
-	caches := For(Layout{Home: "/Users/example", WorkDrive: "/Volumes/work", ToolsDrive: "/Volumes/tools"})
+	caches := For(Layout{Home: "/Users/example", WorkDrive: "/Volumes/work", ToolsDrive: "/Volumes/tools", UserTemp: "/var/folders/ab/T/"})
 	names := map[string]bool{}
 	for _, c := range caches {
 		if c.Name == "" {
@@ -225,7 +226,7 @@ func TestCatalogHasOneRulePerCache(t *testing.T) {
 			t.Errorf("%s: unknown strategy %q", c.Name, c.Strategy)
 		}
 	}
-	for _, want := range []string{"go-build", "go-mod", "npm", "homebrew", "yarn", "clang", "node", "pnpm", "golangci-lint", "playwright", "remotion", "swiftpm", "cargo", "gradle", "m2", "nuget"} {
+	for _, want := range []string{"go-build", "go-mod", "npm", "homebrew", "yarn", "clang", "node", "pnpm", "golangci-lint", "playwright", "remotion", "swiftpm", "cargo", "gradle", "m2", "nuget", "rod-browser", "rod-profiles", "rod-profiles-work"} {
 		if !names[want] {
 			t.Errorf("catalog is missing %s", want)
 		}
@@ -258,6 +259,8 @@ func TestCatalogWithoutExtraDrivesUsesStandardFolders(t *testing.T) {
 		"uv":           "/Users/example/.cache/uv",
 		"cocoapods":    "/Users/example/Library/Caches/CocoaPods",
 		"derived-data": "/Users/example/Library/Developer/Xcode/DerivedData",
+		"rod-browser":  "/Users/example/.cache/rod/browser",
+		"rod-profiles": "/var/folders/ab/T/rod/user-data",
 	} {
 		if got[name] != want {
 			t.Errorf("%s is at %q, want %q", name, got[name], want)
@@ -323,6 +326,22 @@ func TestTrimKeepsTheFoldersACacheNeeds(t *testing.T) {
 	Trim(Cache{Name: "go-build", Path: build, Strategy: GoBuild, Cap: 100, MinAge: time.Hour}, Options{Now: now})
 	if exists(filepath.Join(build, "0a/old-a")) || !exists(filepath.Join(build, "0a")) {
 		t.Error("the old entry should go and its hex folder should stay")
+	}
+}
+
+// Intent: when the running processes cannot be read, nothing that might be in
+// use is removed, and the trim says why.
+func TestSpareNamedRemovesNothingWhenProcessesCannotBeRead(t *testing.T) {
+	root := t.TempDir()
+	p := filepath.Join(root, "old/data")
+	writeFile(t, p, 500, now.Add(-48*time.Hour))
+	if err := os.Chtimes(filepath.Dir(p), now.Add(-48*time.Hour), now.Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r := Trim(Cache{Name: "rod-profiles", Path: root, Strategy: Entries, Cap: 100, MinAge: time.Hour, SpareNamed: true},
+		Options{Now: now, Commands: func() ([]string, error) { return nil, errors.New("no ps") }})
+	if !exists(p) || r.Deleted != 0 || !strings.Contains(r.Error, "no ps") {
+		t.Fatalf("removed without knowing what is in use: exists=%v result=%+v", exists(p), r)
 	}
 }
 

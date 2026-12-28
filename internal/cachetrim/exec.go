@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strings"
 )
 
 type execExitError struct {
@@ -30,4 +31,13 @@ func runPGrep(name string) error {
 		return &execExitError{code: exit.ExitCode(), msg: string(out)}
 	}
 	return err
+}
+
+// processCommands lists every account's command lines, unwrapped.
+func processCommands() ([]string, error) {
+	out, err := exec.Command("ps", "-axww", "-o", "command=").Output()
+	if err != nil {
+		return nil, fmt.Errorf("ps: %w", err)
+	}
+	return strings.Split(string(out), "\n"), nil
 }

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -50,8 +51,13 @@ type Cache struct {
 	Cap      int64 // ceiling in bytes
 	Trim     int64 // target after a trim; zero for ClearIdle
 	MinAge   time.Duration
-	// Busy names the processes that use the cache and make ClearIdle wait.
+	// Busy names the processes that use the cache: ClearIdle and linking wait
+	// for them.
 	Busy []string
+	// SpareNamed keeps a unit that a running process names on its command line,
+	// however old: a process can read a folder for hours without writing to it,
+	// so MinAge alone does not show that it is in use.
+	SpareNamed bool
 	// Home lists the folders under an account's home where the tool keeps this
 	// cache by default. Setup links each to Path on a Linux computer.
 	Home []string
@@ -80,6 +86,8 @@ type Options struct {
 	DryRun bool
 	// Busy reports whether a process is using the cache; nil uses pgrep.
 	Busy func(Cache) (bool, error)
+	// Commands returns the command line of every running process; nil uses ps.
+	Commands func() ([]string, error)
 }
 
 // Measure returns the bytes held under a cache folder, not following links.
@@ -290,9 +298,24 @@ func removeUntil(c Cache, opt Options, r Result, units []unit) Result {
 		// folder is mostly recent or non-cache files; leave it alone.
 		return r
 	}
+	spared := 0
 	for _, u := range units {
 		if remaining <= c.Trim {
 			break
+		}
+		// Read again for each unit, so a process started during a long trim is
+		// still seen.
+		if c.SpareNamed {
+			named, err := namedByProcess(opt, u.path)
+			if err != nil {
+				// Not knowing what is in use, remove nothing more.
+				r.Error = fmt.Sprintf("%s: %v", c.Name, err)
+				break
+			}
+			if named {
+				spared++
+				continue
+			}
 		}
 		if opt.DryRun {
 			remaining -= u.size
@@ -312,8 +335,28 @@ func removeUntil(c Cache, opt Options, r Result, units []unit) Result {
 	r.After = remaining
 	if remaining > c.Trim {
 		r.Skipped = fmt.Sprintf("%s remain after trimming entries older than %s", human(remaining), c.MinAge)
+		if spared > 0 {
+			r.Skipped += fmt.Sprintf("; %d in use", spared)
+		}
 	}
 	return r
+}
+
+// namedByProcess reports whether a running process names the unit. It matches
+// the unit and its two parent folders, not the full path, because a process may
+// reach the cache through a link higher up.
+func namedByProcess(opt Options, path string) (bool, error) {
+	commands := opt.Commands
+	if commands == nil {
+		commands = processCommands
+	}
+	lines, err := commands()
+	if err != nil {
+		return false, fmt.Errorf("read the running processes: %w", err)
+	}
+	parent := filepath.Dir(path)
+	name := filepath.Join(filepath.Base(filepath.Dir(parent)), filepath.Base(parent), filepath.Base(path))
+	return slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(line, name) }), nil
 }
 
 func removeUnit(c Cache, u unit) error {

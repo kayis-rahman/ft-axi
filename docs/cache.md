@@ -20,7 +20,7 @@ The [settings file](settings.md) may name two extra drives, written `<work>` and
 - npm: every shell uses `npm_config_cache=<tools>/offload/npm`, the target of the kept link `~/.npm`.
 - Homebrew: `HOMEBREW_CACHE` names `<tools>/offload/homebrew-cache`, the target of `~/Library/Caches/Homebrew`.
 - Gradle: `GRADLE_USER_HOME` names `<tools>/offload/gradle`, the target of `~/.gradle`.
-- pip, uv, CocoaPods and DerivedData take no shell setting, so every shell, runner and launch job uses the tool's default folder, and `ft-axi cache link` makes that folder a link: `~/Library/Caches/pip` to `<tools>/offload/pip-cache`, `~/Library/Caches/CocoaPods` to `<tools>/offload/cocoapods-cache`, `~/.cache/uv` to `<work>/offload/dot-cache/uv` and `~/Library/Developer/Xcode/DerivedData` to `<work>/Xcode/DerivedData`. Where Xcode's derived data location is set, it names the same folder.
+- pip, uv, CocoaPods, DerivedData and go-rod's browsers take no shell setting, so every shell, runner and launch job uses the tool's default folder, and `ft-axi cache link` makes that folder a link: `~/Library/Caches/pip` to `<tools>/offload/pip-cache`, `~/Library/Caches/CocoaPods` to `<tools>/offload/cocoapods-cache`, `~/.cache/uv` to `<work>/offload/dot-cache/uv`, `~/.cache/rod/browser` to `<work>/offload/dot-cache/rod/browser` and `~/Library/Developer/Xcode/DerivedData` to `<work>/Xcode/DerivedData`. Where Xcode's derived data location is set, it names the same folder.
 
 A Mac with no such drive keeps its caches on the internal disk in the standard per-user folders. The catalog resolves those paths when a drive is not named or not mounted, so the same tool and timer apply there.
 
@@ -51,6 +51,9 @@ A Mac with no such drive keeps its caches on the internal disk in the standard p
 | `gradle-jdks` | `<tools>/offload/gradle/jdks` | `clear-when-idle` | 3 GB | empty |
 | `m2` | `<tools>/offload/m2/repository` | `clear-when-idle` | 5 GB | empty |
 | `nuget` | `<tools>/offload/nuget/packages` | `clear-when-idle` | 5 GB | empty |
+| `rod-browser` | `<work>/offload/dot-cache/rod/browser` | `entries`, spared in use | 2 GB | 1 GB |
+| `rod-profiles` | `rod/user-data` in `getconf DARWIN_USER_TEMP_DIR` | `entries`, spared in use | 1 GB | 0.5 GB |
+| `rod-profiles-work` | `<work>/tmp/rod/user-data` | `entries`, spared in use | 1 GB | 0.5 GB |
 
 GB means the unit `du -sh` prints (powers of 1024).
 
@@ -61,6 +64,7 @@ Clearing `derived-data` removes Xcode's build products, logs and test results th
 - **`go-build`**: copies the Go command's own trim. When the cache is over its ceiling, it removes the oldest entries first until the cache is under its trim level. It touches only files ending `-a` or `-d` inside the 256 two-digit hex folders; `README`, `trim.txt` and anything else is never touched. It never calls `go clean -cache`. Go refreshes an entry's modification time on use at most once an hour, so the 2-hour minimum age (Go's 1-hour margin plus the promised hour) leaves any entry used in the last hour alone. `golangci-lint` uses the same cache layout.
 - **`files`** and **`entries`**: delete the oldest whole files or whole child folders first until the cache is under its trim level. Nothing written or changed in the last hour is deleted; dot-prefixed state folders are left alone. Other caches may keep an index pointing at a deleted entry: their tool treats that as a cache miss and downloads it again. Playwright is the exception: it does not download a removed browser by itself, so run `npx playwright install` again.
 - Gradle, Maven and NuGet keep settings, some with credentials, beside their downloads. A rule for such a tool names its download folders only, never its home folder.
+- **spared in use**: go-rod's downloaded browsers (one folder per revision) and its test profiles (one folder per launch) are trimmed as `entries`, but a folder that a running process names on its command line stays, however old. The trim reads the processes with `ps` before each removal and removes nothing from the cache if it cannot. go-rod downloads a missing browser again by itself. A profile kept somewhere else with `UserDataDir` is not covered.
 - **`clear-when-idle`**: clears the whole folder contents when the cache is over its ceiling, and only when none of the processes named in the catalog entry is running (`pgrep -x`). If a tool is running, the timer skips the cache and says so. It keeps the cache root folder and handles Go's read-only module folders.
 
 The timer never waits for an idle gap for the Go build cache, and it never changes a default link. A cache's root folder stays even when empty, and so do the Go build cache's two-hex folders.
@@ -95,6 +99,8 @@ The caches in the table above keep their rules and limits, except that `go-build
 | `uv` | `~/.cache/uv` |
 | `cocoapods` | `~/Library/Caches/CocoaPods` |
 | `derived-data` | `~/Library/Developer/Xcode/DerivedData` |
+| `rod-browser` | `~/.cache/rod/browser` |
+| `rod-profiles` | `rod/user-data` in `getconf DARWIN_USER_TEMP_DIR` |
 
 A cache created on such a Mac in another folder is added to the catalog the same way.
 

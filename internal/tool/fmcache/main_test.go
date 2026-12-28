@@ -1,8 +1,13 @@
 package fmcache
 
 import (
+	"bufio"
+	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -188,4 +193,103 @@ func TestLinuxSetupAndHomeTrim(t *testing.T) {
 	if !strings.Contains(out.String(), "checked: 1 existing caches") || strings.Contains(out.String(), "go-build") {
 		t.Errorf("--home looked past the account:\n%s", out.String())
 	}
+}
+
+// TestHoldPath is not a test: it is the process that stands for a running
+// browser, with a cache folder on its command line.
+func TestHoldPath(t *testing.T) {
+	if os.Getenv("FM_CACHE_TEST_HOLD") == "1" {
+		fmt.Println("holding")
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
+}
+
+// hold starts a process whose command line carries arg until the test ends.
+func hold(t *testing.T, arg string) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHoldPath$", "--", arg)
+	cmd.Env = append(os.Environ(), "FM_CACHE_TEST_HOLD=1")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		in.Close()
+		_ = cmd.Wait()
+	})
+	if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Intent: status lists go-rod's browsers and test profiles, and a trim keeps
+// each under its cap without removing what a running browser uses, however old.
+func TestRodFoldersAreListedAndTrimmedAroundRunningBrowsers(t *testing.T) {
+	root := t.TempDir()
+	caches := cachetrim.For(cachetrim.Layout{Home: filepath.Join(root, "home"), UserTemp: filepath.Join(root, "temp")})
+	browsers := filepath.Join(root, "home/.cache/rod/browser")
+	profiles := filepath.Join(root, "temp/rod/user-data")
+	// Sparse files, so the real caps apply without filling the disk.
+	entry := func(dir string, size int64, age time.Duration) string {
+		t.Helper()
+		file := filepath.Join(dir, "data")
+		writeOld(t, file, 0)
+		if err := os.Truncate(file, size); err != nil {
+			t.Fatal(err)
+		}
+		at := now.Add(-age)
+		for _, p := range []string{file, dir} {
+			if err := os.Chtimes(p, at, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	gib := cachetrim.GiB
+	heldBrowser := entry(filepath.Join(browsers, "chromium-1"), gib, 72*time.Hour)
+	oldBrowser := entry(filepath.Join(browsers, "chromium-2"), gib, 48*time.Hour)
+	newBrowser := entry(filepath.Join(browsers, "chromium-3"), gib/2, 24*time.Hour)
+	heldProfile := entry(filepath.Join(profiles, "held0000"), gib/4, 72*time.Hour)
+	abandoned := entry(filepath.Join(profiles, "gone0000"), gib, 48*time.Hour)
+	fresh := entry(filepath.Join(profiles, "new00000"), gib/8, 10*time.Minute)
+	hold(t, filepath.Join(heldBrowser, "Chromium.app/Contents/MacOS/Chromium"))
+	hold(t, "--user-data-dir="+heldProfile)
+	all := []string{heldBrowser, oldBrowser, newBrowser, heldProfile, abandoned, fresh}
+
+	call := func(args []string, wants ...string) {
+		t.Helper()
+		var out strings.Builder
+		if code := run(args, fixed(caches), now, nil, &out); code != 0 {
+			t.Fatalf("%v exited %d: %s", args, code, out.String())
+		}
+		for _, want := range wants {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%v output missing %q:\n%s", args, want, out.String())
+			}
+		}
+		t.Logf("%v:\n%s", args, out.String())
+	}
+	present := func(want ...string) {
+		t.Helper()
+		for _, p := range all {
+			_, err := os.Stat(p)
+			if (err == nil) != slices.Contains(want, p) {
+				t.Errorf("%s: present %v, want %v", p, err == nil, slices.Contains(want, p))
+			}
+		}
+	}
+
+	call([]string{"status"}, "rod-browser", browsers, "2.5 GB", "rod-profiles", profiles, "1.4 GB")
+	call([]string{"trim", "--dry-run"}, "rod-browser", "rod-profiles")
+	present(all...)
+	call([]string{"trim"})
+	present(heldBrowser, heldProfile, fresh)
 }
