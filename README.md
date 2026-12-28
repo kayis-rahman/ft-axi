@@ -17,6 +17,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi flow walk` | makes a Google Flow video of a walk from a preview video: restyled stills, clips between them and room names ([docs/flow-walk.md](docs/flow-walk.md)) |
 | `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload, sets Xcode Cloud's next build number, gathers release notes and prepares a release candidate ([docs/release.md](docs/release.md)) |
 | `ft-axi ci` | shows the jobs waiting for a runner and the free CI quota left, why a pull request check ran where it did, the failing lines of its log, and where workflows miss a project's stage table; `ci status` says whether a job is running under GitHub's runner or OpenRunner ([docs/ci.md](docs/ci.md)) |
+| `ft-axi codespace` | creates, starts, stops, deletes and shows the one GitHub codespace of a repository ([docs/codespace.md](docs/codespace.md)) |
 | `ft-axi stats` | token and review figures for agent tasks |
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
@@ -53,11 +54,12 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 | `timer update` | Git, a kept checkout and a [signed install](docs/install.md#signed-install) |
 | `release` | Git; `candidate` also needs [`gh`](https://cli.github.com), `set-xcode-number` also needs [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). It also runs in CI without installing ([docs/release.md](docs/release.md)) |
 | `ci` | `gh`, signed in; `circleci`, signed in, for CircleCI; a `ci` settings section for the bare view |
+| `codespace` | `gh-axi`, signed in with the `codespace` scope; a `codespace` settings section |
 
 ## More docs
 
 - [Installing](docs/install.md) and [settings](docs/settings.md)
-- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md)
+- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md), [codespace](docs/codespace.md)
 - Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md)
 - [Programs left running from a build folder](docs/stop-folder.md)
 - [Contributing](CONTRIBUTING.md): report issues and send pull requests
