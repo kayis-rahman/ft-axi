@@ -39,11 +39,16 @@ func (t *Tool) lockRuntime(name string) (func(), error) {
 // reserve names a runtime nobody else has and returns it locked. Jobs started in
 // the same second would otherwise share a name.
 func (t *Tool) reserve(owner, gpu string) (string, func(), error) {
+	return t.reserveName(func(unix int64) string { return runtimeName(owner, gpu, unix) })
+}
+
+// reserveName is reserve for any naming that differs with the second.
+func (t *Tool) reserveName(named func(unix int64) string) (string, func(), error) {
 	if err := os.MkdirAll(t.StateDir, 0o700); err != nil {
 		return "", nil, err
 	}
 	for unix := time.Now().Unix(); ; unix++ {
-		name := runtimeName(owner, gpu, unix)
+		name := named(unix)
 		f, err := os.OpenFile(t.lockFile(name), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 		if errors.Is(err, os.ErrExist) {
 			continue

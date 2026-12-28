@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,7 +29,9 @@ type Settings struct {
 	Chat    *Chat    `json:"chat,omitempty"`
 	Stores  *Stores  `json:"stores,omitempty"`
 	CI      *CI      `json:"ci,omitempty"`
-	Guard   Guard    `json:"guard"`
+	// ColabTest is who may send test runs to Colab and within what spend.
+	ColabTest *ColabTest `json:"colab_test,omitempty"`
+	Guard     Guard      `json:"guard"`
 }
 
 // Browser lists the kept Brave profiles.
@@ -105,6 +108,82 @@ type Chat struct {
 	LoadedMiB int `json:"loaded_mib"`
 	// APIOwner owns the runtimes of a server `colab up` starts.
 	APIOwner string `json:"api_owner,omitempty"`
+}
+
+// ColabTest is what `colab test` may send to Colab and spend there.
+type ColabTest struct {
+	// FirstAccount, "1" or "2", is asked first for a runtime.
+	FirstAccount string `json:"first_account"`
+	// MonthlyUnits caps what test runtimes cost in a calendar month.
+	MonthlyUnits float64 `json:"monthly_units"`
+	// Account2Floor is the balance tests leave on the second account.
+	Account2Floor float64 `json:"account2_floor"`
+	// Repos are the only repositories whose files may be sent.
+	Repos []ColabRepo `json:"repos"`
+}
+
+// ColabRepo is one repository and what its tests need on a Linux runtime.
+type ColabRepo struct {
+	// Repo is owner/name on GitHub.
+	Repo string `json:"repo"`
+	// Apt names Ubuntu packages to install.
+	Apt   []string    `json:"apt,omitempty"`
+	Tools []ColabTool `json:"tools,omitempty"`
+	// Env is set before the tests; a value may name $TOOLS and $PATH.
+	Env map[string]string `json:"env,omitempty"`
+}
+
+// ColabTool is an archive unpacked into $TOOLS/name once per runtime, after its
+// checksum, one of SHA256 and SHA512, is checked.
+type ColabTool struct {
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256,omitempty"`
+	SHA512 string `json:"sha512,omitempty"`
+}
+
+var (
+	reRepo     = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
+	reToolName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+	reEnvName  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	reSHA256   = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	reSHA512   = regexp.MustCompile(`^[0-9a-f]{128}$`)
+)
+
+// LoadColabTest returns the colab_test section.
+func LoadColabTest() (*ColabTest, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	c := s.ColabTest
+	if c == nil {
+		return nil, missing("colab_test")
+	}
+	if c.FirstAccount != "1" && c.FirstAccount != "2" {
+		return nil, errors.New(`colab_test needs first_account "1" or "2"`)
+	}
+	if c.MonthlyUnits <= 0 || c.Account2Floor < 0 || len(c.Repos) == 0 {
+		return nil, errors.New("colab_test needs monthly_units, account2_floor and repos")
+	}
+	for _, r := range c.Repos {
+		if !reRepo.MatchString(r.Repo) {
+			return nil, fmt.Errorf("colab_test repo %q is not owner/name", r.Repo)
+		}
+		for _, t := range r.Tools {
+			// Exactly one checksum: an unchecked download would run on the runtime.
+			one := t.SHA256 == "" && reSHA512.MatchString(t.SHA512) || t.SHA512 == "" && reSHA256.MatchString(t.SHA256)
+			if !reToolName.MatchString(t.Name) || !strings.HasPrefix(t.URL, "https://") || !one {
+				return nil, fmt.Errorf("colab_test %s: each tool needs a name, an https url and one of sha256 or sha512", r.Repo)
+			}
+		}
+		for name := range r.Env {
+			if !reEnvName.MatchString(name) {
+				return nil, fmt.Errorf("colab_test %s: %q is not an environment variable name", r.Repo, name)
+			}
+		}
+	}
+	return c, nil
 }
 
 // Build serves a GPU with at least MinGPUMiB of memory.

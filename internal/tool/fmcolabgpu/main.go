@@ -66,7 +66,7 @@ var audioHints = map[string]string{"seed": "set each seed as the fourth column o
 // Spec is the tool's command table.
 var Spec = axi.Tool{
 	Old:         "fm-colab-gpu",
-	Description: "Run 3D, video, audio and chat models on an on-demand Colab GPU. Jobs and chat spend compute units.",
+	Description: "Run 3D, video, audio and chat models on an on-demand Colab GPU, and test commands on a Colab machine without one. Jobs, chat and test runs spend compute units.",
 	Commands: []*axi.Command{
 		{Name: "mesh", Summary: "TRELLIS.2 shape from an image, as GLB", Flags: meshFlags, Examples: []string{"{} mesh --owner KEY --input cat.png --out cat.glb"}},
 		{Name: "texture", Summary: "TRELLIS.2 shape with PBR texture; the same image, seed and faces give mesh's shape", Flags: meshFlags},
@@ -83,6 +83,14 @@ var Spec = axi.Tool{
 		{Name: "up", Summary: `start the chat API if it is not running and print its key, "none"`, Flags: flagSet(
 			[]axi.Flag{{Name: "api", Value: "PORT", Def: 0, Help: "the API's port (required)"}}, spendFlags, ownerFlags, idleFlag),
 			Examples: []string{"{} up --api 8474"}},
+		{Name: "test", Args: "<command>...", Summary: "run a listed repository's tests on a shared warm Colab machine without a GPU", Passthrough: true, Min: 1, Max: -1, Flags: flagSet(
+			[]axi.Flag{
+				{Name: "timeout", Value: "D", Def: 2 * time.Hour, Help: "give up and stop the runtime after this long"},
+				{Name: "stop", Def: false, Help: "stop the runtime as soon as the run ends"},
+			}, ownerFlags), Examples: []string{"{} test --owner KEY -- go test ./...", "{} test --owner KEY -- 'cd tools && go test ./...'"}},
+		{Name: "test warm", Summary: "start a test runtime ahead of the next run", Flags: ownerFlags},
+		{Name: "test status", Summary: "test runtimes, this month's units and account 2's floor (read only)", Flags: nil},
+		{Name: "test stop", Summary: "stop the idle test runtimes", Flags: []axi.Flag{{Name: "force", Def: false, Help: "also stop one with a run on it"}}},
 		{Name: "usage", Summary: "compute units left and burn rate (read only)", Flags: ownerFlags[1:]},
 		{Name: "sweep", Summary: "list runtimes and stop this owner's own", Flags: flagSet(
 			[]axi.Flag{
@@ -98,6 +106,9 @@ that loses its connection once the model is loaded: the model stays up for the i
 Each job or chat rents its own runtime, as many at once as Colab grants; a refused job asks again
 every minute, and Ctrl-C gives up. With a second account signed in, jobs and chat take account 1
 and then account 2; usage and sweep cover both.
+test runs a command on Colab instead of this Mac, outside its heavy-run line, and never runs it here.
+It sends tracked and unignored new files, never keys or .env files, and only from repositories on
+the settings list. One runtime without a GPU stays warm for 15 idle minutes, shared by every owner.
 In the terminal chat, /exit or Ctrl-D leaves the runtime warm; --stop, Ctrl-C or closing the terminal
 stops it. When no L4 is free, a person at a terminal is asked before an A100 is taken; a program is
 refused unless it passed --a100. --web takes an A100 by itself.
@@ -167,7 +178,7 @@ func check(call *axi.Call) (request, error) {
 		return nil
 	}
 	switch r.name {
-	case "mesh", "texture", "video", "music", "sfx", "chat":
+	case "mesh", "texture", "video", "music", "sfx", "chat", "test", "test warm":
 		if _, err := colabgpu.OwnerSlug(r.owner); err != nil {
 			return r, axi.Usagef("%v", err)
 		}
@@ -266,6 +277,8 @@ func run(ctx context.Context, call *axi.Call, stdin *os.File, out io.Writer) err
 		}
 	}
 	switch r.name {
+	case "test", "test warm", "test status", "test stop":
+		return runTest(ctx, tool, r.name, call)
 	case "up":
 		hold := upIdle
 		if call.Given("idle") {
@@ -383,7 +396,7 @@ func newTool(idle time.Duration) (*colabgpu.Tool, error) {
 	}
 	// The folder is account 2's CLOUDSDK_CONFIG, where gcloud writes this file.
 	signIn2 := filepath.Join(home, ".config", "fm-colab-gpu", "account2", "application_default_credentials.json")
-	return &colabgpu.Tool{Colab: bin, StateDir: state, Self: self, SelfArgs: selfArgs, Idle: idle, Log: os.Stderr, SignIn2: signIn2}, nil
+	return &colabgpu.Tool{Colab: bin, StateDir: state, Ledger: filepath.Join(state, "test-ledger.json"), Self: self, SelfArgs: selfArgs, Idle: idle, Log: os.Stderr, SignIn2: signIn2}, nil
 }
 
 // pickGPU returns the asked accelerator, or def when none is asked, if it is one

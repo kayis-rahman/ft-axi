@@ -51,6 +51,7 @@ type Tool struct {
 	SignIn2  string         // account 2's credential file; while absent there is only account 1
 	Retry    time.Duration  // between asks while Colab grants no runtime; 1 minute when 0
 	Model    *settings.Chat // the chat's model; jobs need none
+	Ledger   string         // the test runtimes' rental times, shared by both accounts
 
 	credentials string // set on account 2's lane
 }
@@ -252,11 +253,18 @@ func (t *Tool) stop(name string) error {
 			_ = os.Remove(t.stamp(name))
 			_ = os.Remove(t.lockFile(name))
 			t.logf("runtime %s is stopped", name)
+			if strings.HasPrefix(name, TestPrefix) {
+				return t.closeRentals(func(r rental) bool { return r.Name == name })
+			}
 			return nil
 		}
 		time.Sleep(time.Second)
 	}
-	return fmt.Errorf("could not stop %s - run 'fm-colab-gpu sweep' until it is gone: %w", name, err)
+	again := "fm-colab-gpu sweep"
+	if strings.HasPrefix(name, TestPrefix) {
+		again = "ft-axi colab test stop"
+	}
+	return fmt.Errorf("could not stop %s - run '%s' until it is gone: %w", name, again, err)
 }
 
 // startReaper detaches the idle timer so it outlives this process, even if this
@@ -361,7 +369,13 @@ func (t *Tool) sweep(ctx context.Context, owner string, force, all bool) ([][]an
 	var rows [][]any
 	say := func(s Session, result string) { rows = append(rows, []any{s.Name, s.GPU, result}) }
 	for _, s := range list {
-		if !strings.HasPrefix(s.Name, Prefix) {
+		test := strings.HasPrefix(s.Name, TestPrefix)
+		if test && !all {
+			t.logf("left alone (a shared test runtime, 'colab test stop' stops it): %s", s.Name)
+			say(s, "left: a test runtime")
+			continue
+		}
+		if !strings.HasPrefix(s.Name, Prefix) && !test {
 			t.logf("left alone (not started by this tool): %s on %s", s.Name, s.GPU)
 			say(s, "left: not started by this tool")
 			continue
