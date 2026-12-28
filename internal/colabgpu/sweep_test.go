@@ -14,6 +14,7 @@ import (
 // set it appends its arguments to that file and answers like the real CLI.
 func TestMain(m *testing.M) {
 	standIns()
+	queuedStandIns()
 	if logPath := os.Getenv("FAKE_COLAB_LOG"); logPath != "" {
 		f, _ := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		_, _ = f.WriteString(strings.Join(os.Args[1:], " ") + "\n")

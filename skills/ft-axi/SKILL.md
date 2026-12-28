@@ -1,6 +1,6 @@
 ---
 name: ft-axi
-description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, timers, cache trimming, reports, app release numbers and CI checks. Cache trimming also runs on Linux. Use it for any of those on a Mac."
+description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers and CI checks. Cache trimming also runs on Linux. Use it for any of those on a Mac."
 ---
 
 # ft-axi
@@ -162,6 +162,12 @@ Show what CI waits for and the free quota left, why a pull request check ran whe
 - `ft-axi ci why <pr> [check] [flags]`: say where each check of a pull request ran and what decided it; name a check for its whole rule
 - `ft-axi ci logs <pr> [check] [flags]`: show only the failing lines of a pull request's failed checks, from GitHub or CircleCI
 - `ft-axi ci audit [flags]`: list what each stage runs and fail on a missing size label, a check back on an earlier stage or a tool downloaded per job
+
+## test
+
+Run a test command in the heavy-run line, moving it to Colab when the line has not started it after a wait.
+
+- `ft-axi test run [flags] -- <command>...`: queue the command in the heavy-run line; after --switch-after unstarted, run it on Colab instead
 
 ## install
 

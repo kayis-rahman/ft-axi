@@ -108,6 +108,27 @@ The idle stop cannot act while this Mac sleeps.
 Which repositories may be sent, what each needs on the runtime and which account is asked first come from `colab_test` in the [settings file](settings.md). Without it nothing is sent.
 Sending code to Colab gives it to Google under its terms.
 
+## Queue first, then Colab
+
+`ft-axi test run` waits in the heavy-run line and runs the command on this Mac if the line starts it within 30 minutes.
+Otherwise it runs the command on Colab, as `colab test` does.
+Run it directly, with the run's needs as flags; it declares them to the line itself.
+
+```sh
+ft-axi test run --owner TASK-1 --processors 2 --memory-mib 1100 -- go test ./...
+```
+
+`--switch-after` changes the wait. The line says nothing about how long a wait will be, so the wait so far decides.
+
+The command runs once, in one of the two places; `ran` in the result says which.
+The run keeps its place in the line until Colab has a runtime for it.
+It stays in the line, and says why, when Colab cannot take it: no `colab_test` settings, an unlisted repository, the month's cap or account 2's floor.
+If the line starts it while Colab is still being asked, it runs on this Mac.
+Once it is sent to Colab it is taken out of the line, and a Colab run that ends without a result is not run here: declare it again yourself.
+
+Use it only for a command Linux can run without git history or `.env` files.
+It needs `infinitary-load-axi` on the search path.
+
 ## Saved setup
 
 Each model's install steps and run steps are the notebooks in `internal/colabgpu/notebooks/`.
