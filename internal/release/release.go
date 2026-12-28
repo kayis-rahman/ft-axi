@@ -136,7 +136,9 @@ func (r Repo) Whole() error {
 // Number answers for HEAD. The version follows the kinds of change since the
 // last release, as Infinitary's does: the next patch, or the next minor after a
 // breaking change. VERSION names the first release, and a higher one there is
-// how a person raises the major version.
+// how a person raises the major version. A version tagged on any branch is
+// taken, so the answer steps past it by the same kind of change; it does not
+// jump to above the highest tag, as an older release line keeps its own numbers.
 func (r Repo) Number() (Build, error) {
 	var b Build
 	if err := r.Whole(); err != nil {
@@ -178,24 +180,46 @@ func (r Repo) version() (Version, string, error) {
 		return v, "the release tag on this commit", nil
 	}
 	last, err := r.LastRelease()
-	if err != nil || last == "" {
-		return file, "VERSION, as nothing is released yet", err
-	}
-	breaking, err := r.breakingSince(last)
 	if err != nil {
 		return Version{}, "", err
 	}
-	next, _ := releaseTag(last)
-	from := "the next patch after " + last
-	if breaking {
-		next, from = Version{next[0], next[1] + 1, 0}, "the next minor after a breaking change since "+last
-	} else {
-		next[2]++
+	next, from, breaking := file, "VERSION, as no release is in its history", false
+	if last != "" {
+		if breaking, err = r.breakingSince(last); err != nil {
+			return Version{}, "", err
+		}
+		previous, _ := releaseTag(last)
+		next, from = previous.after(breaking), "the next patch after "+last
+		if breaking {
+			from = "the next minor after a breaking change since " + last
+		}
+		if file.Compare(next) > 0 {
+			next, from = file, "VERSION, which is above "+from
+		}
 	}
-	if file.Compare(next) > 0 {
-		return file, "VERSION, which is above " + from, nil
+	released, err := r.Released()
+	if err != nil {
+		return Version{}, "", err
+	}
+	var taken Version
+	passed := false
+	for slices.Contains(released, next) {
+		taken, passed = next, true
+		next = next.after(breaking)
+	}
+	if passed {
+		from += fmt.Sprintf(", stepped past v%s, already released", taken)
 	}
 	return next, from, nil
+}
+
+// after is the next minor after a breaking change, else the next patch.
+func (v Version) after(breaking bool) Version {
+	if breaking {
+		return Version{v[0], v[1] + 1, 0}
+	}
+	v[2]++
+	return v
 }
 
 var (
