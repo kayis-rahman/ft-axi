@@ -7,6 +7,7 @@ package fmbraveprofile
 // the others are done with it.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -59,6 +60,7 @@ func standIn() {
 			os.Exit(1)
 		}
 		defer conn.Close()
+		fmt.Println("connected")
 		time.Sleep(time.Minute)
 		os.Exit(0)
 	}
@@ -244,10 +246,17 @@ func TestShowRefusesABusyBrowserAndSaysWhoUsesIt(t *testing.T) {
 	b.open(url+"/b", "B")
 	attach := func(session string) int {
 		cmd := exec.Command(link(t, standInClient), strconv.Itoa(b.port))
+		ready, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+		if _, err := bufio.NewReader(ready).ReadString('\n'); err != nil {
+			t.Fatal("the program did not connect: ", err)
+		}
 		if session != "" {
 			file := filepath.Join(os.Getenv("AGENT_BROWSER_SOCKET_DIR"), session+".pid")
 			if err := os.WriteFile(file, []byte(strconv.Itoa(cmd.Process.Pid)), 0o600); err != nil {
@@ -259,15 +268,9 @@ func TestShowRefusesABusyBrowserAndSaysWhoUsesIt(t *testing.T) {
 	script := attach("")
 	attach("C")
 	attach("A") // the asking owner's own helper is not other work
-	var out string
-	var code int
-	b.wait(func() bool {
-		out, _, code = tool("show", "work", "--owner", "A")
-		return strings.Contains(out, "agent-browser") && strings.Contains(out, strconv.Itoa(script))
-	}, "both programs to be connected")
 	pid, ids := b.pid(), b.ids()
 
-	out, _, code = tool("show", "work", "--owner", "A")
+	out, _, code := tool("show", "work", "--owner", "A")
 	if code != 1 {
 		t.Errorf("show of a busy browser exited %d", code)
 	}
