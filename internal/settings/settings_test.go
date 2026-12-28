@@ -95,3 +95,14 @@ func TestACompleteFileLoads(t *testing.T) {
 		}
 	}
 }
+
+// Intent: a cleanup limit below zero is refused rather than read as "delete
+// everything" or as off (docs/settings.md).
+func TestNegativeCleanupLimitsAreRefused(t *testing.T) {
+	for _, key := range []string{"build_unused_hours", "temp_days", "free_floor_gb"} {
+		write(t, `{"cache":{"`+key+`":-1}}`)
+		if _, err := settings.LoadCache(); err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Errorf("%s: -1 was accepted: %v", key, err)
+		}
+	}
+}

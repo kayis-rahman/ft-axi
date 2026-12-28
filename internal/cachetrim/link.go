@@ -10,28 +10,46 @@ import (
 	"strings"
 )
 
-// Linked reports whether the folder a tool uses by itself leads to the cache's
-// one location. A link anywhere above the folder counts.
+// defaults lists the folders the tool uses by itself.
+func defaults(c Cache) []string {
+	if c.Default == "" {
+		return c.Also
+	}
+	return append([]string{c.Default}, c.Also...)
+}
+
+// Linked reports whether every folder a tool uses by itself leads to the
+// cache's one location. A link anywhere above a folder counts.
 func Linked(c Cache) bool {
-	if c.Default == "" || c.Default == c.Path {
+	for _, folder := range defaults(c) {
+		if !linked(folder, c.Path) {
+			return false
+		}
+	}
+	return true
+}
+
+func linked(folder, path string) bool {
+	if folder == path {
 		return true
 	}
-	used, err := os.Stat(c.Default)
+	used, err := os.Stat(folder)
 	if err != nil {
 		return false
 	}
-	kept, err := os.Stat(c.Path)
+	kept, err := os.Stat(path)
 	return err == nil && os.SameFile(used, kept)
 }
 
-// LinkResult is what linking did, or on a dry run would do, for one cache.
+// LinkResult is what linking did, or on a dry run would do, for one folder of
+// one cache: Cache.Default.
 type LinkResult struct {
 	Cache  Cache
 	Action string
 	Error  string
 }
 
-// LinkAll links the default folder of every cache that lives somewhere else.
+// LinkAll links the default folders of every cache that lives somewhere else.
 // Caches whose tool already uses their one location are left out.
 func LinkAll(caches []Cache, opt Options) []LinkResult {
 	if opt.Busy == nil {
@@ -39,21 +57,26 @@ func LinkAll(caches []Cache, opt Options) []LinkResult {
 	}
 	var results []LinkResult
 	for _, c := range caches {
-		if c.Default == "" || c.Default == c.Path {
-			continue
+		for _, folder := range defaults(c) {
+			if folder == c.Path {
+				continue
+			}
+			one := c
+			one.Default, one.Also = folder, nil
+			action, err := linkDefault(one, opt)
+			r := LinkResult{Cache: one, Action: action}
+			if err != nil {
+				r.Error = fmt.Sprintf("%s: %v", c.Name, err)
+			}
+			results = append(results, r)
 		}
-		action, err := linkDefault(c, opt)
-		r := LinkResult{Cache: c, Action: action}
-		if err != nil {
-			r.Error = fmt.Sprintf("%s: %v", c.Name, err)
-		}
-		results = append(results, r)
 	}
 	return results
 }
 
-// linkDefault makes c.Default a link to c.Path, first moving what the folder holds.
-// Nothing in it is removed until its copy is at c.Path and the link is in place.
+// linkDefault makes c.Default a link to c.Path, first moving what the folder
+// holds. Nothing in it is removed until the link is in place and, unless
+// c.Replace drops it, its copy is at c.Path.
 func linkDefault(c Cache, opt Options) (string, error) {
 	if Linked(c) {
 		return "already linked", nil
@@ -82,19 +105,33 @@ func linkDefault(c Cache, opt Options) (string, error) {
 	case !info.IsDir():
 		return "left alone", fmt.Errorf("%s is not a folder", c.Default)
 	}
-	if len(c.Busy) > 0 {
+	if len(c.Busy) > 0 || c.Replace {
 		busy, err := opt.Busy(c)
 		if err != nil {
 			return "left alone", err
 		}
 		if busy {
-			return "skipped: in use by " + strings.Join(c.Busy, "/"), nil
+			by := strings.Join(c.Busy, "/")
+			if by == "" {
+				by = "a program"
+			}
+			return "skipped: in use by " + by, nil
 		}
 	}
-	if opt.DryRun {
+	// A dry run makes nothing, so a folder moved before this one is not there
+	// yet; the drop is said only where the location already holds something.
+	kept, err := os.ReadDir(c.Path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "left alone", err
+	}
+	drop := c.Replace && len(kept) > 0
+	switch {
+	case opt.DryRun && drop:
+		return "would link and drop its copy", nil
+	case opt.DryRun:
 		return "would move and link", nil
 	}
-	return move(c)
+	return move(c, drop)
 }
 
 func newLink(c Cache) error {
@@ -111,14 +148,18 @@ func newLink(c Cache) error {
 	return os.Symlink(c.Path, c.Default)
 }
 
-func move(c Cache) (string, error) {
+func move(c Cache, drop bool) (string, error) {
 	if err := os.MkdirAll(c.Path, 0o755); err != nil {
 		return "left alone", err
 	}
-	// ditto copies across volumes, where a rename cannot, and keeps the
-	// modification times the trim rules age entries by.
-	if out, err := exec.Command("ditto", c.Default, c.Path).CombinedOutput(); err != nil {
-		return "left alone", fmt.Errorf("copy to %s: %w: %s", c.Path, err, strings.TrimSpace(string(out)))
+	done := "linked and dropped its copy"
+	if !drop {
+		done = "moved and linked"
+		// ditto copies across volumes, where a rename cannot, and keeps the
+		// modification times the trim rules age entries by.
+		if out, err := exec.Command("ditto", c.Default, c.Path).CombinedOutput(); err != nil {
+			return "left alone", fmt.Errorf("copy to %s: %w: %s", c.Path, err, strings.TrimSpace(string(out)))
+		}
 	}
 	old := c.Default + ".moved"
 	if err := os.Rename(c.Default, old); err != nil {
@@ -130,5 +171,5 @@ func move(c Cache) (string, error) {
 	if err := forceRemoveAll(old); err != nil {
 		return "linked", fmt.Errorf("remove the old copy %s: %w", old, err)
 	}
-	return "moved and linked", nil
+	return done, nil
 }

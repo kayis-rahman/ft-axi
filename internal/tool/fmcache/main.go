@@ -3,6 +3,7 @@
 package fmcache
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/kayis-rahman/ft-axi/internal/axi"
 	"github.com/kayis-rahman/ft-axi/internal/cachetrim"
+	"github.com/kayis-rahman/ft-axi/internal/cleanup"
 	"github.com/kayis-rahman/ft-axi/internal/launchd"
 	"github.com/kayis-rahman/ft-axi/internal/settings"
 	"github.com/kayis-rahman/ft-axi/internal/systemd"
@@ -37,10 +39,10 @@ var homeFlag = axi.Flag{Name: "home", Value: "<folder>", Def: "", Help: "Linux: 
 // Spec is the tool's command table.
 var Spec = axi.Tool{
 	Old:         "fm-cache",
-	Description: "Keep the shared build caches at one location each and under their size caps. An hourly timer, launchd on a Mac and systemd on Linux, trims caches over their cap, oldest entries first.",
+	Description: "Keep the shared build caches at one location each and under their size caps. An hourly timer, launchd on a Mac and systemd on Linux, trims caches over their cap, oldest entries first. Where the settings file says so, a Mac's timer also deletes old build folders and temporary files and keeps space free on its drives.",
 	Commands: []*axi.Command{
 		{Name: "status", Summary: "show each managed cache, where it lives, its size and its cap", Flags: []axi.Flag{homeFlag}},
-		{Name: "trim", Summary: "trim caches over their caps, oldest entries first (used by the hourly timer)",
+		{Name: "trim", Summary: "trim caches over their caps and delete what the settings file says is due (used by the hourly timer)",
 			Flags: []axi.Flag{{Name: "dry-run", Def: false, Help: "say what would be removed and delete nothing; only spelled exactly --dry-run"}, homeFlag}},
 		{Name: "setup", Summary: "Linux: move each account's caches to the one shared location and link its default folders there (as root)",
 			Flags: []axi.Flag{
@@ -51,6 +53,7 @@ var Spec = axi.Tool{
 			Flags: []axi.Flag{{Name: "dry-run", Def: false, Help: "say what would be moved and linked and change nothing; only spelled exactly --dry-run"}}},
 		{Name: "install", Summary: "load the timer that runs trim every hour",
 			Flags: []axi.Flag{{Name: "apart", Value: "<user=home,...>", Def: "", Help: "Linux: also trim these accounts' own caches, as each account"}}},
+		{Name: "notice", Summary: "Mac: print the low-space notices not printed before, and mark them printed"},
 		{Name: "uninstall", Summary: "remove the timer"},
 		{Name: "plist", Summary: "print the launchd job, or on Linux the systemd units"},
 	},
@@ -80,6 +83,7 @@ func installed() bool {
 
 // Main runs the tool on the words after its name.
 func Main(args []string) {
+	expire = systemExpiry
 	os.Exit(run(args, system, time.Now(), nil, os.Stdout))
 }
 
@@ -147,8 +151,26 @@ func run(args []string, catalog func() ([]cachetrim.Cache, error), now time.Time
 		}
 		results, errs := cachetrim.TrimAll(caches, cachetrim.Options{Now: now, DryRun: dryRun, Busy: busy})
 		fmt.Fprint(out, renderTrim(results, dryRun))
+		var failed error
 		if len(errs) > 0 {
-			return axi.Fail(out, fmt.Errorf("%d cache errors; see the table", len(errs)))
+			failed = fmt.Errorf("%d cache errors; see the table", len(errs))
+		}
+		// A failed cache does not stop the deleting that keeps the drive usable.
+		if expire != nil && !call.Given("home") {
+			e, setErr := expire(now, caches)
+			if setErr != nil {
+				failed = errors.Join(failed, setErr)
+			} else if e != nil {
+				failed = errors.Join(failed, runExpiry(out, e, dryRun, busy))
+			}
+		}
+		if failed != nil {
+			return axi.Fail(out, failed)
+		}
+	case "notice":
+		var file string
+		if file, err = cleanup.NoticeFile(); err == nil {
+			err = notice(out, file)
 		}
 	case "setup":
 		dryRun, ok := exactDryRun(args, "users")

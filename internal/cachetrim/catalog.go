@@ -111,7 +111,17 @@ func For(l Layout) []Cache {
 	if work != "" {
 		add(Cache{Name: "clang", Path: pathIf(work, "offload/clang-cache/ModuleCache"), Strategy: Entries, Cap: 3 * GiB, Trim: 3 * GiB / 2, MinAge: time.Hour})
 		add(Cache{Name: "node", Path: pathIf(work, "tmp/node-compile-cache"), Strategy: Files, Cap: 2 * GiB, Trim: GiB, MinAge: time.Hour})
-		add(Cache{Name: "pnpm", Path: pathIf(work, "offload/.pnpm-store"), Strategy: Files, Cap: 3 * GiB, Trim: 3 * GiB / 2, MinAge: time.Hour})
+		// pnpm keeps a store on each volume it installs on, so the internal
+		// disk's and the tools drive's are links to this one. Its index cannot be
+		// merged, and an install from another volume copies instead of linking.
+		var also []string
+		if tools != "" {
+			also = []string{pathIf(tools, ".pnpm-store")}
+		}
+		add(Cache{
+			Name: "pnpm", Path: pathIf(work, "offload/.pnpm-store"), Default: pathIf(home, "Library/pnpm/store"), Also: also, Replace: true,
+			Strategy: Files, Cap: 3 * GiB, Trim: 3 * GiB / 2, MinAge: time.Hour,
+		})
 	} else if tools == "" {
 		// The standard folders of a Mac with no extra drive.
 		add(Cache{Name: "clang", Path: pathIf(l.UserCache, "clang/ModuleCache"), Strategy: Entries, Cap: 3 * GiB, Trim: 3 * GiB / 2, MinAge: time.Hour})
