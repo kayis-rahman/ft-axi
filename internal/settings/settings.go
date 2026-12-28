@@ -69,6 +69,15 @@ type Cache struct {
 	WorkDrive string `json:"work_drive,omitempty"`
 	// ToolsDrive holds offload/ and BuildCache/home/ folders.
 	ToolsDrive string `json:"tools_drive,omitempty"`
+	// BuildUnusedHours, above zero, deletes a task's folder under a drive's
+	// BuildCache when the task finishes or the folder rests this long.
+	BuildUnusedHours int `json:"build_unused_hours,omitempty"`
+	// TempDays, above zero, deletes what rests this long in the work drive's
+	// tmp folder.
+	TempDays int `json:"temp_days,omitempty"`
+	// FreeFloorGB, above zero, deletes the oldest build folders and caches
+	// early when a drive has less free.
+	FreeFloorGB int `json:"free_floor_gb,omitempty"`
 }
 
 // Nightly is the workflows to start each night.
@@ -336,6 +345,9 @@ func LoadCache() (*Cache, error) {
 	}
 	if s.Cache == nil {
 		return nil, missing("cache")
+	}
+	if c := s.Cache; c.BuildUnusedHours < 0 || c.TempDays < 0 || c.FreeFloorGB < 0 {
+		return nil, errors.New("cache build_unused_hours, temp_days and free_floor_gb cannot be negative")
 	}
 	return s.Cache, nil
 }

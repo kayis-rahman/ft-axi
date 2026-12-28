@@ -46,7 +46,13 @@ type Cache struct {
 	// Default is the folder the tool uses when nothing tells it otherwise.
 	// Where it differs from Path it has to be a link to Path, which LinkAll
 	// makes. Empty when something else already points the tool at Path.
-	Default  string
+	Default string
+	// Also lists further folders the tool uses by itself, linked like Default.
+	Also []string
+	// Replace means what a default folder holds cannot be merged into Path, so
+	// where Path already has its own, linking drops that copy. It also waits
+	// while a program has a file there open.
+	Replace  bool
 	Strategy Strategy
 	Cap      int64 // ceiling in bytes
 	Trim     int64 // target after a trim; zero for ClearIdle
@@ -448,6 +454,9 @@ func processRunning(c Cache) (bool, error) {
 		}
 		return false, fmt.Errorf("pgrep %s: %w", name, err)
 	}
+	if c.Replace {
+		return holdsOpenFile(c.Default)
+	}
 	return false, nil
 }
 
@@ -493,3 +502,7 @@ func human(n int64) string {
 		return fmt.Sprintf("%d B", n)
 	}
 }
+
+// RemoveTree deletes a folder or file, read-only folders included, without
+// following links.
+func RemoveTree(path string) error { return forceRemoveAll(path) }

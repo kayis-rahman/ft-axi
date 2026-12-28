@@ -6,7 +6,8 @@
 
 - `status`: print each managed cache, its location, its size and its cap. A cache whose tool's default folder does not lead to that location reads `default not linked`. It reads only.
 - `link [--dry-run]`: on a Mac, make each such default folder a link to the location, first moving what it holds. It copies the files, swaps in the link and only then removes the old copy. A folder whose tool is seen running, or that already links somewhere else, is left as it is. pip runs under Python's process name, so it is not checked: what it writes during a move may be downloaded again. `--dry-run` changes nothing and must be spelled exactly.
-- `trim [--dry-run]`: trim caches over their cap, oldest entries first. `--dry-run` prints what would be removed and deletes nothing; it must be spelled exactly. The hourly launch job runs `trim`.
+- `trim [--dry-run]`: trim caches over their cap, oldest entries first. Where the settings file says so, it then deletes [build folders and temporary files](#build-folders-temporary-files-and-low-space). `--dry-run` prints what would be removed and deletes nothing; it must be spelled exactly. The hourly launch job runs `trim`.
+- `notice`: print the low-space notices not printed before, and mark them printed.
 - `install` / `uninstall`: load or remove the launchd job `com.fleet-tools.cache-trim`, which runs `trim` every hour and logs to `~/Library/Logs/fm-cache.log`. `install` refuses a task worktree: build and install `ft-axi` from the kept checkout (`docs/install.md`), then run `ft-axi cache install`.
 - `plist`: print the launchd job, or on Linux the systemd units.
 
@@ -21,6 +22,7 @@ The [settings file](settings.md) may name two extra drives, written `<work>` and
 - Homebrew: `HOMEBREW_CACHE` names `<tools>/offload/homebrew-cache`, the target of `~/Library/Caches/Homebrew`.
 - Gradle: `GRADLE_USER_HOME` names `<tools>/offload/gradle`, the target of `~/.gradle`.
 - pip, uv, CocoaPods, DerivedData and go-rod's browsers take no shell setting, so every shell, runner and launch job uses the tool's default folder, and `ft-axi cache link` makes that folder a link: `~/Library/Caches/pip` to `<tools>/offload/pip-cache`, `~/Library/Caches/CocoaPods` to `<tools>/offload/cocoapods-cache`, `~/.cache/uv` to `<work>/offload/dot-cache/uv`, `~/.cache/rod/browser` to `<work>/offload/dot-cache/rod/browser` and `~/Library/Developer/Xcode/DerivedData` to `<work>/Xcode/DerivedData`. Where Xcode's derived data location is set, it names the same folder.
+- pnpm keeps a store on each volume it installs on. `link` makes `~/Library/pnpm/store` and `<tools>/.pnpm-store` links to the one store, `<work>/offload/.pnpm-store`. Two stores' indexes cannot be merged, so where the one store already holds packages the other copy is dropped, and pnpm downloads again what it misses. A store a program has a file open in is left for a later run. Projects on the work drive link their packages from the store; projects on another volume copy them.
 
 A Mac with no such drive keeps its caches on the internal disk in the standard per-user folders. The catalog resolves those paths when a drive is not named or not mounted, so the same tool and timer apply there.
 
@@ -68,6 +70,18 @@ Clearing `derived-data` removes Xcode's build products, logs and test results th
 - **`clear-when-idle`**: clears the whole folder contents when the cache is over its ceiling, and only when none of the processes named in the catalog entry is running (`pgrep -x`). If a tool is running, the timer skips the cache and says so. It keeps the cache root folder and handles Go's read-only module folders.
 
 The timer never waits for an idle gap for the Go build cache, and it never changes a default link. A cache's root folder stays even when empty, and so do the Go build cache's two-hex folders.
+
+## Build folders, temporary files and low space
+
+Three keys in the settings file's `cache` section turn these on. Each is off when absent. `trim` applies them after the size caps, and `trim --dry-run` lists what they would delete.
+
+- `build_unused_hours`: a folder under `BuildCache/` on either drive is deleted once its task is done or dropped, and after this many hours with no file in it written, even while the task is open. A folder is matched to a task by its name, the task's id or key, in the Infinitary app's record, which is only read. Where that record cannot be read, only the unused rule applies and the run says so. `BuildCache/home` and links are never touched.
+- `temp_days`: a file or folder directly in `<work>/tmp` that has not been written for this many days is deleted.
+- `free_floor_gb`: while a drive has less than this free, build folders that have rested for an hour go, oldest first, then each cache on that drive is trimmed to its "trimmed to" level (a whole-cache one is emptied) until the space is back. A macOS notification says what was deleted, or that nothing more is safe to delete, which is repeated at most once a day. `notice` prints each once, for something else to pass on.
+
+Nothing is deleted that a program has open, works in, runs from or names on its command line, nor a folder with a volume mounted inside or an attached disk image's file. If what programs hold cannot be read, nothing is deleted.
+
+Videos (`.mp4`, `.mov`, `.m4v`, `.mkv`, `.webm`, `.avi`) are never deleted. They move to the same drive's `Archive/build-videos/` or `Archive/temp-videos/`, which nothing empties.
 
 ## Adding a new cache
 

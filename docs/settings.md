@@ -12,7 +12,7 @@
       "work": {"port": 9301, "label": "Work", "colour": "#1A73E8", "colour_name": "blue"}
     }
   },
-  "cache": {"work_drive": "/Volumes/Work", "tools_drive": "/Volumes/Extra"},
+  "cache": {"work_drive": "/Volumes/Work", "tools_drive": "/Volumes/Extra", "build_unused_hours": 24, "temp_days": 3, "free_floor_gb": 50},
   "nightly": {
     "github_owner": "example",
     "time_zone": "Europe/London",
@@ -80,7 +80,7 @@
 | `ci` | `ft-axi ci` run bare | it stops with an error; `ci why`, `ci logs` and `ci audit --repo` do not need it |
 
 - `browser`: each profile needs its own `port`. With a `label` it also needs a `colour`, and no two profiles share either. `cache_dir` is a folder for profile caches on another drive; while it is missing, profiles cache inside themselves.
-- `cache`: `work_drive` holds `cache/`, `offload/`, `tmp/` and `Xcode/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out.
+- `cache`: `work_drive` holds `cache/`, `offload/`, `tmp/` and `Xcode/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out. The other three keys are off unless set, and [delete files](cache.md#build-folders-temporary-files-and-low-space): `build_unused_hours` deletes a task's build folder under `BuildCache/`, `temp_days` empties old entries of the work drive's `tmp/`, and `free_floor_gb` deletes early when a drive runs low. A copy of ft-axi built before these keys refuses a file that has them, so install first and add them after.
 - `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00.
 - `testlab`: all seven days are required.
 - `ci`: `github_owner` and `repos` are required; `other_runners` are labels of self-hosted runners `ci audit` asks no size label of. See [CI checks](ci.md) for the rest; an older build refuses a file that has this section, so install first.

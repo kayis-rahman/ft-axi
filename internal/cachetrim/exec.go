@@ -3,8 +3,13 @@ package cachetrim
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+
+	"github.com/kayis-rahman/ft-axi/internal/linefree"
 )
 
 type execExitError struct {
@@ -40,4 +45,21 @@ func processCommands() ([]string, error) {
 		return nil, fmt.Errorf("ps: %w", err)
 	}
 	return strings.Split(string(out), "\n"), nil
+}
+
+// holdsOpenFile reports whether a program has something in folder open, for a
+// tool whose process name does not tell it apart.
+func holdsOpenFile(folder string) (bool, error) {
+	real, err := filepath.EvalSymlinks(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	listing, err := linefree.ReadOpenFiles(linefree.RunSlow, os.Getuid())
+	if err != nil {
+		return false, err
+	}
+	return strings.Contains(string(listing), "\nn"+real+"/"), nil
 }

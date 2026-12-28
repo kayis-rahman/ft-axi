@@ -43,7 +43,17 @@ func ReadOpenFiles(run Runner, uid int) ([]byte, error) {
 // RunOS runs a command with a time limit. lsof exits 1 when it finds nothing,
 // which is an empty reading, not a failure.
 func RunOS(name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	return runWithin(20*time.Second, name, args...)
+}
+
+// RunSlow is RunOS for a reading that gates deleting, where no one waits and a
+// busy computer can hold lsof or hdiutil far past RunOS's limit.
+func RunSlow(name string, args ...string) ([]byte, error) {
+	return runWithin(2*time.Minute, name, args...)
+}
+
+func runWithin(limit time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)

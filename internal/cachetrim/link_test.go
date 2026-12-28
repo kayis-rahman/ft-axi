@@ -145,3 +145,48 @@ func TestLinkedThroughAParentLink(t *testing.T) {
 		t.Fatalf("link after the folder was removed: %+v", r)
 	}
 }
+
+// Intent (the task's goal): one pnpm store replaces the three, the internal one
+// moved to the drive. Their indexes cannot be merged, so a second copy is
+// dropped, and a store a program has open is left until it lets go.
+func TestThreePnpmStoresBecomeOne(t *testing.T) {
+	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, work, tools := filepath.Join(root, "home"), filepath.Join(root, "work"), filepath.Join(root, "tools")
+	internal, extra := filepath.Join(home, "Library/pnpm/store"), filepath.Join(tools, ".pnpm-store")
+	one := filepath.Join(work, "offload/.pnpm-store")
+	writeFile(t, filepath.Join(internal, "v11/index.db"), 10, time.Now().Add(-48*time.Hour))
+	writeFile(t, filepath.Join(extra, "v11/index.db"), 20, time.Now().Add(-48*time.Hour))
+	var pnpm []Cache
+	for _, c := range For(Layout{Home: home, WorkDrive: work, ToolsDrive: tools}) {
+		if c.Name == "pnpm" {
+			pnpm = append(pnpm, c)
+		}
+	}
+	held, err := os.Open(filepath.Join(extra, "v11/index.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range LinkAll(pnpm, Options{}) {
+		if r.Error != "" {
+			t.Fatal(r.Error)
+		}
+	}
+	if Linked(pnpm[0]) {
+		t.Error("a store with an open file was replaced")
+	}
+	held.Close()
+	LinkAll(pnpm, Options{})
+	if !Linked(pnpm[0]) {
+		t.Fatal("not linked")
+	}
+	for _, folder := range []string{internal, extra, one} {
+		// The internal store was moved first; the other copy did not overwrite it.
+		if info, err := os.Stat(filepath.Join(folder, "v11/index.db")); err != nil || info.Size() != 10 {
+			t.Errorf("%s: %v", folder, err)
+		}
+	}
+}
