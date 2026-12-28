@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -264,4 +265,132 @@ func TestAuditDoesNotPassWhatItCouldNotRead(t *testing.T) {
 	}
 	want(t, out, "unread", "misses: none in what could be read")
 	unwanted(t, out, "0 misses")
+}
+
+// keptFolder lays out the pool's kept toolchains as a runner's tool cache and
+// names the folder in the settings file. The versions are the pool's own.
+func keptFolder(t *testing.T, versions ...string) {
+	t.Helper()
+	home := os.Getenv("HOME")
+	for _, v := range versions {
+		dir := filepath.Join(home, "tool-cache", v)
+		if err := os.MkdirAll(filepath.Join(dir, "arm64"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "arm64.complete"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := settingstest.Example()
+	s.CI = &settings.CI{GitHubOwner: "example", Repos: []string{"game"}, ToolCache: "~/tool-cache"}
+	settingstest.Write(t, home, s)
+}
+
+func poolKeeps(t *testing.T) {
+	t.Helper()
+	keptFolder(t, "go/1.27.4", "go/1.27.5", "node/22.24.0", "node/26.10.0")
+}
+
+// Intent, from the task: a setup-go or setup-node step is not a download when
+// the pool keeps the version it asks for, and an unkept one is still reported.
+func TestAuditPassesKeptVersionsAndStillReportsOtherTools(t *testing.T) {
+	o := newOutside(t)
+	poolKeeps(t)
+	o.repository(audited, "", real(t, "ci.yml", "ios-testlab.yml"))
+	o.content("gh api repos/"+audited+"/contents/go.mod", "module example.com/game\n\ngo 1.27.5\n")
+
+	out, _ := auditGame(t, o)
+	want(t, out, "ios-testlab.yml / testlab,tools downloaded per job,google-github-actions/setup-gcloud\n")
+	unwanted(t, out, "actions/setup-go", "actions/setup-node", "unread")
+	if n := strings.Count(strings.Join(o.ran, "\n")+"\n", "/contents/go.mod\n"); n != 1 {
+		t.Errorf("go.mod was read %d times, want once", n)
+	}
+}
+
+func TestAuditReportsOnlyTheUnkeptVersion(t *testing.T) {
+	o := newOutside(t)
+	poolKeeps(t)
+	o.repository(audited, "", real(t, "ci.yml"))
+	o.content("gh api repos/"+audited+"/contents/go.mod", "module example.com/game\n\ngo 1.26.3\n")
+
+	out, _ := auditGame(t, o)
+	want(t, out, "ci.yml / verify,tools downloaded per job,actions/setup-go\n",
+		"ci.yml / e2e,tools downloaded per job,actions/setup-go\n")
+	unwanted(t, out, "actions/setup-node")
+}
+
+// The steps are the forms the audited projects' workflows use.
+func TestAuditReadsTheVersionASetupStepAsksFor(t *testing.T) {
+	const goMod = "module example.com/tool\n\ngo 1.26\n\ntoolchain go1.27.5\n"
+	for _, c := range []struct {
+		name, step  string
+		file, holds string
+		kept        bool
+	}{
+		{name: "a minor version", step: `uses: actions/setup-go@v6, with: {go-version: "1.27", cache: false}`, kept: true},
+		{name: "an unkept minor", step: `uses: actions/setup-go@v6, with: {go-version: "1.26"}`},
+		{name: "a bare major", step: `uses: actions/setup-node@v4, with: {node-version: 22}`, kept: true},
+		{name: "a wildcard", step: `uses: actions/setup-node@v4, with: {node-version: 26.x}`, kept: true},
+		{name: "an unkept patch", step: `uses: actions/setup-node@v4, with: {node-version: 22.23.0}`},
+		{name: "a range", step: `uses: actions/setup-node@v4, with: {node-version: ">=22"}`},
+		{name: "an expression", step: `uses: actions/setup-node@v6, with: {node-version: "${{ env.NODE_VERSION || '24' }}"}`},
+		{name: "stable", step: `uses: actions/setup-go@v5, with: {go-version: stable}`},
+		{name: "no version", step: `uses: actions/setup-go@v5`},
+		{name: "check-latest", step: `uses: actions/setup-node@v4, with: {node-version: 22, check-latest: true}`},
+		{name: "another architecture", step: `uses: actions/setup-node@v4, with: {node-version: 22, architecture: x64}`},
+		{name: "the toolchain line", step: `uses: actions/setup-go@v6, with: {go-version-file: tools/go.mod}`, file: "tools/go.mod", holds: goMod, kept: true},
+		{name: "the go line before v6", step: `uses: actions/setup-go@v5, with: {go-version-file: tools/go.mod}`, file: "tools/go.mod", holds: goMod},
+		{name: "nvmrc", step: `uses: actions/setup-node@v4, with: {node-version-file: .nvmrc}`, file: ".nvmrc", holds: "v22\n", kept: true},
+		{name: "an unkept nvmrc", step: `uses: actions/setup-node@v4, with: {node-version-file: .nvmrc}`, file: ".nvmrc", holds: "24\n"},
+		{name: "package.json", step: `uses: actions/setup-node@v4, with: {node-version-file: package.json}`, file: "package.json", holds: `{"engines":{"node":"26.10.0"}}`, kept: true},
+		{name: "a missing version file", step: `uses: actions/setup-node@v4, with: {node-version-file: .nvmrc}`, file: ".nvmrc"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			o := newOutside(t)
+			poolKeeps(t)
+			o.repository(audited, "", map[string]string{"c.yml": "on: pull_request\njobs:\n  build:\n    runs-on: [self-hosted, small]\n    steps: [{" + c.step + "}]\n"})
+			if command := "gh api repos/" + audited + "/contents/" + c.file; c.holds != "" {
+				o.content(command, c.holds)
+			} else if c.file != "" {
+				o.fails[command] = notThere
+			}
+			out, _ := auditGame(t, o)
+			if reported := strings.Contains(out, "tools downloaded per job"); reported == c.kept {
+				t.Errorf("reported %v, want %v:\n%s", reported, !c.kept, out)
+			}
+		})
+	}
+}
+
+func TestAuditSaysWhenTheKeptFolderCannotBeRead(t *testing.T) {
+	o := newOutside(t)
+	keptFolder(t)
+	o.repository(audited, "", real(t, "ci.yml"))
+
+	out, code := auditGame(t, o)
+	if code != 1 {
+		t.Errorf("exit %d, want 1:\n%s", code, out)
+	}
+	want(t, out, "unread", "kept toolchains", `"actions/setup-node, actions/setup-go"`)
+}
+
+// Intent, from the task: tools are reported only where a pool job would really
+// download, so a step the pool's Mac skips by runner.os is not one.
+func TestAuditHonoursAStepsRunnerOS(t *testing.T) {
+	o := newOutside(t)
+	o.repository(audited, "", map[string]string{"c.yml": `on: pull_request
+jobs:
+  build:
+    runs-on: [self-hosted, macOS, small]
+    steps:
+      - uses: actions/setup-java@v4
+        if: runner.os == 'Linux'
+      - run: pip install gcovr
+        if: runner.os != 'macOS'
+      - uses: google-github-actions/setup-gcloud@v2
+        if: runner.os == 'macos'
+`})
+	out, _ := auditGame(t, o)
+	want(t, out, "c.yml / build,tools downloaded per job,google-github-actions/setup-gcloud\n")
+	unwanted(t, out, "setup-java", "pip install")
 }

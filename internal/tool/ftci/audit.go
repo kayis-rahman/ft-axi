@@ -3,6 +3,8 @@ package ftci
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -14,9 +16,18 @@ import (
 
 func audit(ctx context.Context, c *ci.Client, call *axi.Call, d *toon.Doc) (int, []ci.Unread, error) {
 	var repos, other []string
+	var kept ci.Kept
+	var unread []ci.Unread
 	cfg, err := settings.LoadCI()
 	if err == nil {
 		other = cfg.OtherRunners
+		if cfg.ToolCache != "" {
+			found, readErr := readKept(cfg.ToolCache)
+			if readErr != nil {
+				unread = append(unread, ci.Unread{What: "kept toolchains", Why: readErr.Error()})
+			}
+			kept = found
+		}
 	}
 	if repo := call.String("repo"); repo != "" {
 		if !repoName.MatchString(repo) || strings.Contains(repo, "..") {
@@ -32,10 +43,9 @@ func audit(ctx context.Context, c *ci.Client, call *axi.Call, d *toon.Doc) (int,
 	}
 
 	var stages, misses, stale [][]any
-	var unread []ci.Unread
 	jobs := 0
 	for _, repo := range repos {
-		r := c.Audit(ctx, repo, other)
+		r := c.Audit(ctx, repo, other, kept)
 		jobs += len(r.Jobs)
 		for _, stage := range ci.Stages {
 			var checks []string
@@ -87,4 +97,16 @@ func audit(ctx context.Context, c *ci.Client, call *axi.Call, d *toon.Doc) (int,
 		d.List("help", fmt.Sprintf("the stage table goes under a \"CI stages\" heading in the project's AGENTS.md (docs/ci.md); `%s audit` only reports", Spec.Name()))
 	}
 	return len(misses), unread, nil
+}
+
+// readKept reads the kept toolchain folder the settings file names.
+func readKept(folder string) (ci.Kept, error) {
+	if rest, ok := strings.CutPrefix(folder, "~/"); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		folder = filepath.Join(home, rest)
+	}
+	return ci.ReadKept(folder)
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -33,7 +34,7 @@ const (
 var sizes = []string{"small", "medium", "large"}
 
 // setupActions fetch a toolchain into the job when the runner has none cached,
-// and a pool runner that starts fresh for every job has none.
+// and a pool runner that starts fresh for every job has only what Kept holds.
 var setupActions = []string{"actions/setup-go", "actions/setup-node", "actions/setup-java", "actions/setup-dotnet", "actions/setup-python", "google-github-actions/setup-gcloud", "ruby/setup-ruby"}
 
 var installs = regexp.MustCompile(`(?m)(^|[;&|]\s*)\s*(brew install|npm (install|i) (\S+ )*(-g|--global)|npm (-g|--global) (install|i)|pip3? install)\b`)
@@ -80,10 +81,11 @@ type workflowJob struct {
 }
 
 type step struct {
-	Name string `yaml:"name"`
-	Uses string `yaml:"uses"`
-	Run  string `yaml:"run"`
-	If   string `yaml:"if"`
+	Name string         `yaml:"name"`
+	Uses string         `yaml:"uses"`
+	Run  string         `yaml:"run"`
+	If   string         `yaml:"if"`
+	With map[string]any `yaml:"with"`
 }
 
 type caller struct {
@@ -514,9 +516,16 @@ func extra(runs, listed []string) []string {
 	return out
 }
 
+// onMac adds what a step's if can read of the pool's runner, which is a Mac.
+func onMac(env map[string]any) map[string]any {
+	out := maps.Clone(env)
+	out["runner.os"] = "macOS"
+	return out
+}
+
 // judge compares the workflows with the table. Labels in other name
 // self-hosted runners that are not the pool.
-func judge(report *Report, workflows []*workflow, instructions []string, other []string) {
+func judge(report *Report, workflows []*workflow, instructions []string, other []string, kept Kept, read func(string) (string, bool)) {
 	byFile := map[string]*workflow{}
 	for _, w := range workflows {
 		byFile[w.file] = w
@@ -583,14 +592,14 @@ func judge(report *Report, workflows []*workflow, instructions []string, other [
 			for _, s := range j.Steps {
 				onPool := false
 				for _, runners := range pool {
-					onPool = onPool || slices.ContainsFunc(runners, func(on runner) bool { return possible(s.If, on.env) })
+					onPool = onPool || slices.ContainsFunc(runners, func(on runner) bool { return possible(s.If, onMac(on.env)) })
 				}
 				if !onPool {
 					continue
 				}
 				action, _, _ := strings.Cut(s.Uses, "@")
 				what := ""
-				if slices.Contains(setupActions, action) {
+				if slices.Contains(setupActions, action) && !kept.holds(s.Uses, s.With, read) {
 					what = action
 				} else if m := installs.FindStringSubmatch(s.Run); m != nil {
 					what = m[2]
@@ -661,7 +670,7 @@ func (c *Client) content(ctx context.Context, repo, file string) (string, bool, 
 }
 
 // Audit reads a repository's workflows and stage table and judges them.
-func (c *Client) Audit(ctx context.Context, repo string, other []string) Report {
+func (c *Client) Audit(ctx context.Context, repo string, other []string, kept Kept) Report {
 	report := Report{Repo: repo}
 	fail := func(what string, err error) { report.Unread = append(report.Unread, Unread{what, err.Error()}) }
 	var listing []struct {
@@ -718,6 +727,24 @@ func (c *Client) Audit(ctx context.Context, repo string, other []string) Report 
 			instructions = append(instructions, text)
 		}
 	}
-	judge(&report, workflows, instructions, other)
+	// The version files the setup steps name, each read once.
+	files := map[string]*string{}
+	read := func(file string) (string, bool) {
+		text, seen := files[file]
+		if !seen {
+			found, ok, err := c.content(ctx, repo, file)
+			if err != nil {
+				fail(repo+" "+file, err)
+			} else if ok {
+				text = &found
+			}
+			files[file] = text
+		}
+		if text == nil {
+			return "", false
+		}
+		return *text, true
+	}
+	judge(&report, workflows, instructions, other, kept, read)
 	return report
 }

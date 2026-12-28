@@ -247,6 +247,10 @@ type CI struct {
 	// OtherRunners are labels of self-hosted runners that are not the pool, so
 	// `ci audit` asks no size label of their jobs.
 	OtherRunners []string `json:"other_runners,omitempty"`
+	// ToolCache is the folder of kept toolchains the pool clones into each job, a
+	// whole path or one under "~/". `ci audit` reports no setup-go or setup-node
+	// step whose version it holds.
+	ToolCache string `json:"tool_cache,omitempty"`
 }
 
 // CircleCI is the CircleCI plan whose credits are counted.
