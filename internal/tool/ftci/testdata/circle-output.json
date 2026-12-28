@@ -1,0 +1,31 @@
+{
+  "id": "00000000-0000-0000-0000-00000000000a",
+  "name": "tests",
+  "execution": 0,
+  "steps": [
+    {
+      "num": 101,
+      "name": "Checkout code",
+      "phase": "ended",
+      "outcome": "succeeded",
+      "exit_code": null,
+      "output": "Creating .ssh directory\nCloning into '.'...\n"
+    },
+    {
+      "num": 105,
+      "name": "Install Go (Google Play uploader tests)",
+      "phase": "ended",
+      "outcome": "succeeded",
+      "exit_code": 0,
+      "output": "/tmp/go1.27.4.linux-amd64.tar.gz: OK\n"
+    },
+    {
+      "num": 106,
+      "name": "Run test batch",
+      "phase": "ended",
+      "outcome": "failed",
+      "exit_code": 1,
+      "output": "[  98% ] reimport | frog.png\n[  99% ] reimport | glow-ring.png\n[  99% ] reimport | Finalizing Asset Import...\n[ DONE ] reimport\n\n[   0% ] reimport | Started (Re)Importing Assets (230 steps)\n[   0% ] reimport | Executing post-reimport operations...\n[ DONE ] reimport\n\n[   0% ] loading_editor_layout | Started Loading editor (5 steps)\n[   0% ] loading_editor_layout | Loading editor layout...\n[  16% ] loading_editor_layout | Loading docks...\n[ DONE ] loading_editor_layout\n\n..s...\n----------------------------------------------------------------------\nRan 6 tests in 0.003s\n\nOK (skipped=1)\n.....\n----------------------------------------------------------------------\nRan 5 tests in 26.855s\n\nOK\ngo: downloading golang.org/x/oauth2 v0.30.0\ngo: downloading cloud.google.com/go/compute/metadata v0.3.0\nok      github.com/example/game/tools/android-play-upload   7.288s\nok      github.com/example/game/tools/draw-art      3.106s\nok      github.com/example/game/tools/godot-screen  0.002s\nok      github.com/example/game/tools/kit-art       16.643s\nok      github.com/example/game/tools/make-sounds   2.307s\nok      github.com/example/game/tools/testlab-quota 0.006s\n.....\n----------------------------------------------------------------------\nRan 5 tests in 0.017s\n\nOK\n--- FAIL: TestEverySceneIsPinnedAndMeetsItsContract (0.22s)\n    main_test.go:231: /home/circleci/project/scenes/creature/Creature.gd:173 [script_too_big] 173 lines > 170\nFAIL\nFAIL    github.com/example/game/tools/check-scenes  4.951s\nFAIL\n\nExited with code exit status 1\n"
+    }
+  ]
+}

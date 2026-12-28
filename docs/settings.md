@@ -44,7 +44,13 @@
       {"name": "My Game", "app_store_id": "1000000001", "play_package": "com.example.game", "itch_url": "https://example.itch.io/game", "taptap_id": "1000000001"}
     ]
   },
-  "guard": {"refuse_python": false}
+  "guard": {"refuse_python": false},
+  "ci": {
+    "github_owner": "example",
+    "repos": ["app", "other"],
+    "github_minutes": 2000,
+    "circleci": {"org_id": "00000000-0000-0000-0000-000000000000", "credits": 30000, "reset_day": 5}
+  }
 }
 ```
 
@@ -57,10 +63,12 @@
 | `chat` | `ft-axi colab chat` and `up` | they stop with an error before anything is rented |
 | `stores` | `ft-axi outside stores`, `ft-axi timer stores` | it stops with an error; `outside check` does not need it |
 | `guard` | `ft-axi guard` | the Python rule is off |
+| `ci` | `ft-axi ci` run bare | it stops with an error; `ci why` and `ci logs` do not need it |
 
 - `browser`: each profile needs its own `port`. With a `label` it also needs a `colour`, and no two profiles share either. `cache_dir` is a folder for profile caches on another drive; while it is missing, profiles cache inside themselves.
 - `cache`: `work_drive` holds `cache/`, `offload/`, `tmp/` and `Xcode/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out.
 - `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00.
 - `testlab`: all seven days are required.
+- `ci`: `github_owner` and `repos` are required. See [CI checks](ci.md) for the rest; an older build refuses a file that has this section, so install first.
 - `chat`: `files` are one build's downloads, a split model's first part first. The build with the highest `min_gpu_mib` the GPU reaches is used; one build must have `0`. `loaded_mib` is graphics memory the smallest build fills, used to tell that the model is on the GPU.
 - `stores`: apps are listed in this order. Each needs a `name` and at least one of `app_store_id` (read with `asc` and its stored API key), `play_package`, `itch_url` and `taptap_id` (read from the public page). `time_zone` is whose 7:00 the [stores timer](stores-timer.md) is due at; only the timer needs it. `play_key_file` is a Google service account key file (a whole path or `~/…`, readable by its owner only) and `play_reports_bucket` the developer account's report bucket, such as `pubsite_…`; see [Google Play with a key](stores-timer.md#google-play-with-a-key). Both belong to one Mac's file, and an older build refuses a file that has them, so install first.
