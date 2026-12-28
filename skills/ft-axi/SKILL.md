@@ -17,6 +17,8 @@ Output is TOON. Exit status: 0 done, 1 failed, 2 wrong command line and nothing 
 Take turns at the one iOS simulator this Mac keeps booted, across runs.
 
 - `ft-axi sim run [flags] -- <command> [args...]`: wait in line for the one lease, shut down any other booted iOS simulator, run the command, then shut the simulator down if it was not booted before. The line serves an urgent run first, then the run that has waited longest.
+- `ft-axi sim temp [flags] -- <command> [args...]`: take the lease as run does, make an iPad on an installed iOS runtime, run the command, then delete the iPad, whether the command succeeds, fails or is stopped. The command finds its udid in FM_SIM_UDID and in place of {udid} in its words. The iPad is not booted for it. If this run is killed outright, the next run or sweep deletes it.
+- `ft-axi sim sweep`: delete the temporary iPads whose temp run died before deleting them; no other simulator is ever deleted
 - `ft-axi sim shutdown [flags]`: shut the device down only if no run holds the lease and no xcodebuild is using it
 - `ft-axi sim status [flags]`: show who holds the lease and uses the device; changes nothing
 
