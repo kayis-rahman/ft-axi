@@ -364,3 +364,23 @@ func TestNotesAreGatheredByEpicSinceTheLastUploadOrRelease(t *testing.T) {
 		t.Errorf("the approved text became %q", got)
 	}
 }
+
+// Stated need: `check --stores` reads a Google Play released version written as
+// a release name, and still refuses a version not above it. The names and their
+// version codes are two apps' own production releases on 28 December 2026.
+func TestCheckReadsAGooglePlayReleaseNameAsItsVersion(t *testing.T) {
+	for _, name := range []struct{ version, build string }{
+		{"72 (1.0.0-nightly.7e92be92d2ce)", "72"},
+		{"1028 (1.0.0-alpha.7)", "1028"},
+	} {
+		a := newApp(t)
+		path := snapshot(t, listing("Google Play", outside.Versions{State: "read",
+			Production: &outside.Version{Version: name.version, Build: name.build}}))
+		has(t, a.run(1, "check", "--stores", path, "--app", "Wool"),
+			"version 1.0.0 is not above "+name.version+", released on the android store")
+
+		a.write("VERSION", "1.0.1\n")
+		a.commit("2026-12-27T22:00:00Z", "chore: version")
+		has(t, a.run(0, "check", "--stores", path, "--app", "Wool"), "stores: android checked", "check: passed")
+	}
+}

@@ -31,7 +31,7 @@ Tags with a suffix, such as `v1.2.0-alpha.3`, name an uploaded build and do not 
   - a note file is not one;
   - with `--base origin/main`, the change since that branch adds no note file.
 
-  Store figures come from `--ios-highest` and `--android-highest` (0 for a store with no build), or from the [stores timer](stores-timer.md)'s snapshot with `--stores <snapshot.json> --app <name>`. A saved reading that failed, or is not read yet (Google Play versions), is refused until the figure is given. With none of these options no store is checked, and the answer says so.
+  Store figures come from `--ios-highest` and `--android-highest` (0 for a store with no build), or from the [stores timer](stores-timer.md)'s snapshot with `--stores <snapshot.json> --app <name>`. A Google Play version there may be a release name, such as `1028 (1.0.0-alpha.7)`, which counts as 1.0.0. A saved reading that failed, or is not read yet (Google Play versions), is refused until the figure is given. With none of these options no store is checked, and the answer says so.
 - `notes`: gather the notes added since `--since <commit>`, by default since the last release tag. Testers' text takes the last upload's commit as `--since`. `--out <file>` writes it, such as `TestFlight/WhatToTest.en-US.txt` beside the Xcode project; `--limit 500` fits Google Play's release notes; `--public` drafts `store/release-notes/<version>.txt` and never replaces one, since public text is approved by a person.
 
 ## Xcode Cloud's build number
