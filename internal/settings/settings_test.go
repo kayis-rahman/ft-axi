@@ -28,13 +28,14 @@ func write(t *testing.T, content string) {
 
 // loaders names each section's loader.
 var loaders = map[string]func() error{
-	"browser": func() error { _, err := settings.LoadBrowser(); return err },
-	"cache":   func() error { _, err := settings.LoadCache(); return err },
-	"nightly": func() error { _, err := settings.LoadNightly(); return err },
-	"testlab": func() error { _, err := settings.LoadTestlab(); return err },
-	"chat":    func() error { _, err := settings.LoadChat(); return err },
-	"stores":  func() error { _, err := settings.LoadStores(); return err },
-	"ci":      func() error { _, err := settings.LoadCI(); return err },
+	"browser":    func() error { _, err := settings.LoadBrowser(); return err },
+	"cache":      func() error { _, err := settings.LoadCache(); return err },
+	"nightly":    func() error { _, err := settings.LoadNightly(); return err },
+	"testlab":    func() error { _, err := settings.LoadTestlab(); return err },
+	"chat":       func() error { _, err := settings.LoadChat(); return err },
+	"stores":     func() error { _, err := settings.LoadStores(); return err },
+	"ci":         func() error { _, err := settings.LoadCI(); return err },
+	"colab_test": func() error { _, err := settings.LoadColabTest(); return err },
 }
 
 // Intent: a timer or tool with no settings fails loudly, never runs on nothing.
@@ -55,20 +56,27 @@ func TestAbsentSettingsAreAnError(t *testing.T) {
 // nothing to do, and for a misspelt key.
 func TestUnusableSettingsAreAnError(t *testing.T) {
 	for name, c := range map[string]struct{ section, content string }{
-		"misspelt key":   {"cache", `{"cache":{},"gaurd":{"refuse_python":true}}`},
-		"no apps":        {"stores", `{"stores":{"apps":[]}}`},
-		"app nowhere":    {"stores", `{"stores":{"apps":[{"name":"a"}]}}`},
-		"unnamed app":    {"stores", `{"stores":{"apps":[{"play_package":"com.example.a"}]}}`},
-		"no jobs":        {"nightly", `{"nightly":{"github_owner":"example","time_zone":"Europe/Dublin","jobs":[]}}`},
-		"no time zone":   {"nightly", `{"nightly":{"github_owner":"example","jobs":[{"repo":"a","workflow":"ci.yml"}]}}`},
-		"a day missing":  {"testlab", `{"testlab":{"github_owner":"example","rotation":{"sunday":"a"}}}`},
-		"no small build": {"chat", `{"chat":{"model":"m","loaded_mib":1,"builds":[{"min_gpu_mib":20000,"context":1,"files":["https://models.example/m"]}]}}`},
-		"no repos":       {"ci", `{"ci":{"github_owner":"example","repos":[]}}`},
-		"no owner":       {"ci", `{"ci":{"repos":["a"]}}`},
-		"reset day 31":   {"ci", `{"ci":{"github_owner":"example","repos":["a"],"circleci":{"org_id":"x","credits":1,"reset_day":31}}}`},
-		"shared port":    {"browser", `{"browser":{"profiles":{"a":{"port":9301},"b":{"port":9301}}}}`},
-		"shared label":   {"browser", `{"browser":{"profiles":{"a":{"port":1,"label":"x","colour":"#000001"},"b":{"port":2,"label":"x","colour":"#000002"}}}}`},
-		"shared colour":  {"browser", `{"browser":{"profiles":{"a":{"port":1,"label":"x","colour":"#000001"},"b":{"port":2,"label":"y","colour":"#000001"}}}}`},
+		"misspelt key": {"cache", `{"cache":{},"gaurd":{"refuse_python":true}}`},
+		// Intent (`colab test`): sends nothing without a repository list and an
+		// account to ask first, and runs no unchecked download.
+		"no test repos":   {"colab_test", `{"colab_test":{"first_account":"2","monthly_units":30,"account2_floor":25,"repos":[]}}`},
+		"no first":        {"colab_test", `{"colab_test":{"monthly_units":30,"account2_floor":25,"repos":[{"repo":"a/b"}]}}`},
+		"no cap":          {"colab_test", `{"colab_test":{"first_account":"2","account2_floor":25,"repos":[{"repo":"a/b"}]}}`},
+		"tool unchecked":  {"colab_test", `{"colab_test":{"first_account":"2","monthly_units":30,"account2_floor":25,"repos":[{"repo":"a/b","tools":[{"name":"go","url":"https://example.com/go.tar.gz"}]}]}}`},
+		"tool plain http": {"colab_test", `{"colab_test":{"first_account":"2","monthly_units":30,"account2_floor":25,"repos":[{"repo":"a/b","tools":[{"name":"go","url":"http://example.com/go.tar.gz","sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]}]}}`},
+		"no apps":         {"stores", `{"stores":{"apps":[]}}`},
+		"app nowhere":     {"stores", `{"stores":{"apps":[{"name":"a"}]}}`},
+		"unnamed app":     {"stores", `{"stores":{"apps":[{"play_package":"com.example.a"}]}}`},
+		"no jobs":         {"nightly", `{"nightly":{"github_owner":"example","time_zone":"Europe/Dublin","jobs":[]}}`},
+		"no time zone":    {"nightly", `{"nightly":{"github_owner":"example","jobs":[{"repo":"a","workflow":"ci.yml"}]}}`},
+		"a day missing":   {"testlab", `{"testlab":{"github_owner":"example","rotation":{"sunday":"a"}}}`},
+		"no small build":  {"chat", `{"chat":{"model":"m","loaded_mib":1,"builds":[{"min_gpu_mib":20000,"context":1,"files":["https://models.example/m"]}]}}`},
+		"shared port":     {"browser", `{"browser":{"profiles":{"a":{"port":9301},"b":{"port":9301}}}}`},
+		"shared label":    {"browser", `{"browser":{"profiles":{"a":{"port":1,"label":"x","colour":"#000001"},"b":{"port":2,"label":"x","colour":"#000002"}}}}`},
+		"shared colour":   {"browser", `{"browser":{"profiles":{"a":{"port":1,"label":"x","colour":"#000001"},"b":{"port":2,"label":"y","colour":"#000001"}}}}`},
+		"no repos":        {"ci", `{"ci":{"github_owner":"example","repos":[]}}`},
+		"no owner":        {"ci", `{"ci":{"repos":["a"]}}`},
+		"reset day 31":    {"ci", `{"ci":{"github_owner":"example","repos":["a"],"circleci":{"org_id":"x","credits":1,"reset_day":31}}}`},
 	} {
 		write(t, c.content)
 		if err := loaders[c.section](); err == nil {

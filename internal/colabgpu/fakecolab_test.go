@@ -1,6 +1,8 @@
 package colabgpu
 
 import (
+	"cmp"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,6 +33,9 @@ func fakeColab(args []string) {
 			os.Exit(1)
 		}
 		_ = os.Setenv("FAKE_COLAB_SESSIONS", args[3])
+		if balance := os.Getenv("FAKE_COLAB_BALANCE2"); balance != "" {
+			_ = os.Setenv("FAKE_COLAB_BALANCE", balance)
+		}
 		args = args[4:]
 	}
 	switch args[0] {
@@ -47,9 +52,12 @@ func fakeColab(args []string) {
 			}
 		}
 	case "usage":
-		fmt.Print("Current balance: 145.47 compute units\nUsage rate: 0.00/hr\nActive assignments: 0\n")
-	case "new": // new -s NAME --gpu GPU
+		fmt.Printf("Current balance: %s compute units\nUsage rate: 0.00/hr\nActive assignments: 0\n", cmp.Or(os.Getenv("FAKE_COLAB_BALANCE"), "145.47"))
+	case "new": // new -s NAME [--gpu GPU]; without --gpu it is a CPU runtime
 		holdUntil("FAKE_COLAB_GRANT")
+		if len(args) < 5 {
+			args = append(args[:3:3], "--gpu", "CPU")
+		}
 		if strings.Contains(os.Getenv("FAKE_COLAB_FULL"), args[4]) {
 			// The CLI's words when Colab had no free machine, 2026-12-24.
 			fmt.Printf("[colab] Creating session '%s'...\n[colab] Backend returned HTTP 503 while allocating %s. If this is a newly entitled or first-time Colab account, open https://colab.research.google.com/ once in a browser to accept the Colab Terms of Service. Otherwise, capacity for this runtime may be temporarily unavailable; wait and retry, try another accelerator, or check `colab sessions`.\n", args[2], args[4])
@@ -78,6 +86,8 @@ func fakeColab(args []string) {
 			fakeAnswer()
 		case "chat_api.ipynb":
 			fakeAPIAnswer(args[4])
+		case "test.ipynb":
+			fakeTests()
 		}
 		if os.Getenv("FAKE_COLAB_EXEC") == "lost" {
 			fmt.Println("RuntimeError: Connection was lost.")
@@ -85,6 +95,16 @@ func fakeColab(args []string) {
 		}
 	case "download": // download -s NAME REMOTE LOCAL
 		_ = os.WriteFile(args[len(args)-1], []byte("out"), 0o600)
+	}
+}
+
+// fakeTests answers a test run as the cell does, with FAKE_TEST_EXIT as the
+// command's exit status; "none" is a runtime that never reports one.
+func fakeTests() {
+	fmt.Println("[colab] Executing cell 1/1...")
+	fmt.Println("@fm line " + base64.StdEncoding.EncodeToString([]byte("ok  example.com/pkg")))
+	if code := cmp.Or(os.Getenv("FAKE_TEST_EXIT"), "0"); code != "none" {
+		fmt.Println("@fm exit " + code + " tests")
 	}
 }
 

@@ -38,6 +38,19 @@
       {"min_gpu_mib": 0, "context": 16384, "files": ["https://example.com/small.gguf"]}
     ]
   },
+  "colab_test": {
+    "first_account": "2",
+    "monthly_units": 30,
+    "account2_floor": 25,
+    "repos": [
+      {
+        "repo": "example/app",
+        "apt": ["libfontconfig1"],
+        "tools": [{"name": "go", "url": "https://example.com/go.linux-amd64.tar.gz", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}],
+        "env": {"PATH": "$TOOLS/go/go/bin:$PATH"}
+      }
+    ]
+  },
   "stores": {
     "time_zone": "Europe/London",
     "apps": [
@@ -61,6 +74,7 @@
 | `nightly` | `ft-axi timer nightly` | the timer stops with an error |
 | `testlab` | `ft-axi timer testlab` | the timer stops with an error |
 | `chat` | `ft-axi colab chat` and `up` | they stop with an error before anything is rented |
+| `colab_test` | `ft-axi colab test` | it stops with an error and sends nothing |
 | `stores` | `ft-axi outside stores`, `ft-axi timer stores` | it stops with an error; `outside check` does not need it |
 | `guard` | `ft-axi guard` | the Python rule is off |
 | `ci` | `ft-axi ci` run bare | it stops with an error; `ci why`, `ci logs` and `ci audit --repo` do not need it |
@@ -71,4 +85,5 @@
 - `testlab`: all seven days are required.
 - `ci`: `github_owner` and `repos` are required; `other_runners` are labels of self-hosted runners `ci audit` asks no size label of. See [CI checks](ci.md) for the rest; an older build refuses a file that has this section, so install first.
 - `chat`: `files` are one build's downloads, a split model's first part first. The build with the highest `min_gpu_mib` the GPU reaches is used; one build must have `0`. `loaded_mib` is graphics memory the smallest build fills, used to tell that the model is on the GPU.
+- `colab_test`: `repos` are the only repositories whose files `colab test` may send, by the `owner/name` of their `origin` on GitHub. `first_account` (`"1"` or `"2"`) is asked first, `monthly_units` caps a calendar month and `account2_floor` is the balance left on the second account. Each tool is a `.zip` or tar archive unpacked into `$TOOLS/<name>` once per runtime after its `sha256` or `sha512` is checked; `apt` names Ubuntu packages; `env` values may name `$TOOLS` and `$PATH`. An older build refuses a file with this section, so install first.
 - `stores`: apps are listed in this order. Each needs a `name` and at least one of `app_store_id` (read with `asc` and its stored API key), `play_package`, `itch_url` and `taptap_id` (read from the public page). `time_zone` is whose 7:00 the [stores timer](stores-timer.md) is due at; only the timer needs it. `play_key_file` is a Google service account key file (a whole path or `~/…`, readable by its owner only) and `play_reports_bucket` the developer account's report bucket, such as `pubsite_…`; see [Google Play with a key](stores-timer.md#google-play-with-a-key). Both belong to one Mac's file, and an older build refuses a file that has them, so install first.

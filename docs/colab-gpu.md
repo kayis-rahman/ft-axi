@@ -75,6 +75,39 @@ Another owner's runtime is left alone and the job starts its own beside it.
 `sweep --all` stops every runtime whose name starts with `fmgpu-`, owner or not, for recovery after a crash.
 Runtimes started before owners existed have no owner and are stopped only by `sweep --all`.
 
+## Test runs on a machine without a GPU
+
+`ft-axi colab test` runs a repository's test command on Colab instead of this Mac, so it takes no turn in the Mac's heavy-run line. Never put it inside `infinitary-load-axi run`; it refuses to run there.
+
+```sh
+ft-axi colab test --owner TASK-1 -- go test ./...
+ft-axi colab test --owner TASK-1 -- 'cd tools && go test ./...'   # one quoted word is a shell line
+ft-axi colab test warm --owner TASK-1   # start a runtime ahead of the next run
+ft-axi colab test status                # runtimes, this month's units, account 2's floor
+ft-axi colab test stop                  # stop the idle ones; --force stops a busy one
+```
+
+The command runs in the folder you call it from, on a fresh copy of the working copy.
+Sent are the tracked files as they are on disk and the new files git does not ignore.
+Never sent are keys, keystores, `.env` files (`*.env` and `.env.example` too), service account files and any file holding a private key; the result lists them under `not_sent`.
+The copy has one commit and no history, so a test that reads git history fails there.
+A pass on Linux replaces no check a project requires on a Mac or on its pull requests.
+
+The command never runs the tests on this Mac. When it refuses or fails, declare the run in the heavy-run line yourself.
+The result names the exit status and a log file of the whole output; the newest 20 logs are kept.
+
+One runtime stays warm for 15 idle minutes and every owner shares it, with its downloaded tools; a second is rented only while the first is busy.
+A failing test leaves the runtime warm. A lost connection, a run past `--timeout` (2 hours), Ctrl-C or a run that reports no exit status stops it.
+When Colab grants none, the run asks again every minute.
+
+Spend is bounded twice. Every rented hour is counted on this Mac at 0.08 units, and a run is refused once the month reaches `monthly_units`.
+The second account is left alone when the run could take its balance below `account2_floor`.
+The count misses runtimes another computer rents.
+The idle stop cannot act while this Mac sleeps.
+
+Which repositories may be sent, what each needs on the runtime and which account is asked first come from `colab_test` in the [settings file](settings.md). Without it nothing is sent.
+Sending code to Colab gives it to Google under its terms.
+
 ## Saved setup
 
 Each model's install steps and run steps are the notebooks in `internal/colabgpu/notebooks/`.

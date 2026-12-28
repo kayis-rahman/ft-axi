@@ -39,7 +39,7 @@ Start Brave on a kept sign-in profile and track which task opened each tab, so t
 
 ## colab
 
-Run 3D, video, audio and chat models on an on-demand Colab GPU. Jobs and chat spend compute units.
+Run 3D, video, audio and chat models on an on-demand Colab GPU, and test commands on a Colab machine without one. Jobs, chat and test runs spend compute units.
 
 - `ft-axi colab mesh [flags]`: TRELLIS.2 shape from an image, as GLB
 - `ft-axi colab texture [flags]`: TRELLIS.2 shape with PBR texture; the same image, seed and faces give mesh's shape
@@ -48,6 +48,10 @@ Run 3D, video, audio and chat models on an on-demand Colab GPU. Jobs and chat sp
 - `ft-axi colab sfx [flags]`: Stable Audio Open effects and ambience, 1-47 s
 - `ft-axi colab chat [flags]`: the settings file's model in the terminal, on a private page or as a local API
 - `ft-axi colab up [flags]`: start the chat API if it is not running and print its key, "none"
+- `ft-axi colab test [flags] -- <command>...`: run a listed repository's tests on a shared warm Colab machine without a GPU
+- `ft-axi colab test warm [flags]`: start a test runtime ahead of the next run
+- `ft-axi colab test status`: test runtimes, this month's units and account 2's floor (read only)
+- `ft-axi colab test stop [flags]`: stop the idle test runtimes
 - `ft-axi colab usage [flags]`: compute units left and burn rate (read only)
 - `ft-axi colab sweep [flags]`: list runtimes and stop this owner's own
 

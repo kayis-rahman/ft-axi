@@ -37,6 +37,9 @@ func TestRefusesAWrongLineBeforeAnyWork(t *testing.T) {
 		"up",
 		"sweep",
 		"usage extra",
+		"test --owner k",
+		"test -- go test",
+		"test warm",
 	} {
 		var out strings.Builder
 		if code := command(context.Background(), strings.Fields(line), null, &out); code != 2 || !strings.HasPrefix(out.String(), "error: ") {
@@ -58,5 +61,20 @@ func TestTheNullDeviceIsNotATerminal(t *testing.T) {
 	defer null.Close()
 	if terminal(null) {
 		t.Error("the null device read as a terminal")
+	}
+}
+
+// Intent (`colab test`): it runs outside the heavy-run line, so it refuses to
+// hold a turn there while it waits for Colab.
+func TestTestRunsRefuseATurnInTheLine(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("FM_COLAB_GPU_STATE", filepath.Join(t.TempDir(), "state"))
+	t.Setenv("FM_COLAB_BIN", "false")
+	t.Setenv("INFINITARY_LOAD_HOLD", "1")
+	for _, line := range []string{"test --owner k -- go test", "test warm --owner k"} {
+		var out strings.Builder
+		if code := command(context.Background(), strings.Fields(line), nil, &out); code != 2 || !strings.Contains(out.String(), "outside the heavy-run line") {
+			t.Errorf("%q exited %d with %q", line, code, out.String())
+		}
 	}
 }
