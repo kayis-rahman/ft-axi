@@ -69,6 +69,13 @@ agent-browser --session <key> --pin-tab get title   # now a closed tab is an err
 
 Then, each with `--session <key>`: `open <url>`, `snapshot -i`, `click @e2`, `fill @e3 "text"`, `press Enter`, `wait --text "Saved"`, `get url`, `get text <selector>`, `screenshot "<absolute path>.png"`, `dialog accept|dismiss` (alerts are accepted on their own).
 
+Read only what the job needs; a whole `snapshot` of a long page can be tens of thousands of characters:
+
+- Pick by element: `get text "<selector>"` reads one element, `find nth <n> "<selector>" text` the nth match, counting from 0.
+- Scope and cap a long read: `snapshot -s "<selector>"` or `get text "<selector>"`, with `--max-output 4000`. The cap cuts from the end, so scope first.
+- Run fixed steps in one call: `batch --bail "open <url>" "wait <selector>" "get text <selector>"`. Wait for something only the new result has.
+- A saved flow (experimental: `--capture flow` on the first command, `flow save <name>`, `flow run <name>`) is worth keeping only if a run returns the data the job needs from a public page. `verified` does not show that: one on a search page replayed a telemetry request. Delete any other (`~/.agent-browser/flows/<site>/<name>.json`).
+
 - Always give `screenshot` an absolute path in your task's own evidence or temporary folder, in quotes, never a bare or relative file name. A relative name is saved in the folder the session's helper started in, even after a `cd`, so a session started here leaves an untracked picture that can stop this folder being brought up to date.
 - Keep the order above: `--pin-tab` on the first command opens a stray blank tab, and without it a closed tab moves you to someone else's.
 - On `attach_required` (the helper exited when idle), run the `--cdp` line again. On `tab_gone`, open a new tab with the keeper.
