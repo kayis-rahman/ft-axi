@@ -3,7 +3,8 @@
 // print only what changed since the last run, and read only.
 //
 // testdata holds readings captured from asc 7.19.2, with account identifiers
-// replaced, and from gh-axi 0.1.53 reading the public cli/cli repository.
+// replaced, and from gh-axi 0.1.53 and, in the wrapped files, 0.1.35, both
+// reading the public cli/cli repository.
 package fmoutside
 
 import (
@@ -214,6 +215,21 @@ func TestReadsAWorkflowByItsName(t *testing.T) {
 	equal(t, f.calls(), "asc review status --app 1000000001 --output json --version 1.0\n"+
 		"gh-axi api repos/owner/app/actions/workflows?per_page=100 --full --jq .workflows[] | [.id, .state, .name] | @tsv --paginate\n"+
 		"gh-axi api repos/owner/app/actions/workflows/354871894"+runsQuery)
+}
+
+// The installed gh-axi differs between computers, and 0.1.35 wraps what it
+// prints.
+func TestReadsWhatAnOlderGHAxiWraps(t *testing.T) {
+	f := setup(t)
+	f.write("waits.json", edit(t, list, `"deploy.yml"`, `"Triage Scheduled Tasks"`))
+	f.write("gh-axi.stdout", captured(t, "gh-axi-wrapped-runs.txt"))
+	f.write("gh-axi-workflows.stdout", captured(t, "gh-axi-wrapped-workflows.txt"))
+	equal(t, f.check(0), changed(`App review,"`+reviewLine+`",""`, `Deploy,"scheduled run 52376318337 success, created 2026-12-28T20:11:55Z",""`))
+
+	f.write("gh-axi.stdout", captured(t, "gh-axi-wrapped-no-runs.txt"))
+	if out := f.check(0); !strings.Contains(out, "no scheduled run") {
+		t.Errorf("printed: %s", out)
+	}
 }
 
 // "Go" is in the captured list, disabled.

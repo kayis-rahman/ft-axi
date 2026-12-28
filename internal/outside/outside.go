@@ -344,8 +344,17 @@ func apiLines(ctx context.Context, path, jq string, fields int, more ...string) 
 	if err != nil {
 		return nil, err
 	}
+	text := string(raw)
+	// Some gh-axi releases (0.1.35) wrap what jq printed in an api_response
+	// block, as one quoted string; others print it bare.
+	if wrapped, ok := strings.CutPrefix(text, "api_response:\n  body: "); ok {
+		quoted, _, _ := strings.Cut(wrapped, "\n")
+		if text, err = strconv.Unquote(quoted); err != nil {
+			return nil, fmt.Errorf("gh-axi output: %w", err)
+		}
+	}
 	var lines [][]string
-	for line := range strings.Lines(string(raw)) {
+	for line := range strings.Lines(text) {
 		line = strings.TrimRight(line, "\r\n")
 		if line == "" {
 			continue
