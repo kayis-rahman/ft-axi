@@ -72,7 +72,7 @@ func (t *Tool) affordable(ctx context.Context, cfg *settings.ColabTest, limit ti
 	balance, _ := t.usage(ctx)
 	// An unreadable balance is -1, which refuses too.
 	if balance-TestRate*limit.Hours() < cfg.Account2Floor {
-		return fmt.Errorf("account 2 has %.2f units and tests leave %.0f there", balance, cfg.Account2Floor)
+		return &declined{"account 2 at its floor or balance unreadable", fmt.Errorf("account 2 has %.2f units and tests leave %.0f there", balance, cfg.Account2Floor)}
 	}
 	return nil
 }
@@ -83,7 +83,7 @@ func (t *Tool) underCap(cfg *settings.ColabTest) error {
 		return err
 	}
 	if spent := monthUnits(all, time.Now()); spent >= cfg.MonthlyUnits {
-		return &axi.Error{Code: 1, Message: fmt.Sprintf("test runs have used %.2f of this month's %.0f units", spent, cfg.MonthlyUnits)}
+		return &declined{"monthly unit cap reached", &axi.Error{Code: 1, Message: fmt.Sprintf("test runs have used %.2f of this month's %.0f units", spent, cfg.MonthlyUnits)}}
 	}
 	return nil
 }
@@ -200,16 +200,19 @@ func (t *Tool) takeTest(ctx context.Context, cfg *settings.ColabTest, limit time
 		}
 		var allowed []*Tool
 		var why []string
+		var refused *declined
 		for _, a := range lanes {
 			if err := a.affordable(ctx, cfg, limit); err != nil {
 				t.logf("not using %v", err)
 				why = append(why, err.Error())
+				errors.As(err, &refused)
 				continue
 			}
 			allowed = append(allowed, a)
 		}
 		if len(allowed) == 0 {
-			return nil, Session{}, false, nil, errors.New(strings.Join(why, "; "))
+			// Only account 2 has a floor, so every refusal here is that one.
+			return nil, Session{}, false, nil, &declined{refused.reason, &axi.Error{Code: 1, Message: strings.Join(why, "; "), Help: []string{noFallback}}}
 		}
 		for _, a := range allowed {
 			s, unlock, err := a.warmTest(ctx)
@@ -382,10 +385,40 @@ func (t *Tool) Test(ctx context.Context, cfg *settings.ColabTest, job TestJob) (
 	if _, err := OwnerSlug(t.Owner); err != nil {
 		return err
 	}
+	rec, caller := t.newRecord(job.Checkout.Repo), ctx
+	var output testOutput
+	var queued, started time.Time
+	var unwanted bool // a queued run that Colab is not to run after all
+	rec.LineWait = int(job.LineWait.Seconds())
+	step := "preparing the run failed"
+	// Deferred first, so it runs last and sees how the runtime's release went.
+	defer func() {
+		if !queued.IsZero() && started.IsZero() {
+			rec.Queue = int(time.Since(queued).Seconds())
+		}
+		if output.stage != "" {
+			rec.Exit = &output.code
+		}
+		var no *declined
+		switch {
+		case err == nil && !unwanted:
+		case unwanted && err == nil, errors.Is(context.Cause(caller), errLineHasIt):
+			rec.Refused = "left to the heavy-run line"
+		case errors.As(err, &no):
+			rec.Refused = no.reason
+		case caller.Err() != nil:
+			rec.Failed = "interrupted"
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			rec.Failed = "passed --timeout"
+		default:
+			rec.Failed = step
+		}
+		t.record(rec)
+	}()
 	i := slices.IndexFunc(cfg.Repos, func(r settings.ColabRepo) bool { return strings.EqualFold(r.Repo, job.Checkout.Repo) })
 	if job.Checkout.Repo == "" || i < 0 {
-		return &axi.Error{Code: 1, Message: fmt.Sprintf("%s is not on the settings list of repositories that may be sent to Colab", cmp.Or(job.Checkout.Repo, "this repository (no GitHub origin)")),
-			Help: []string{"Nothing was sent. " + noFallback}}
+		return &declined{"repository not on the settings list", &axi.Error{Code: 1, Message: fmt.Sprintf("%s is not on the settings list of repositories that may be sent to Colab", cmp.Or(job.Checkout.Repo, "this repository (no GitHub origin)")),
+			Help: []string{"Nothing was sent. " + noFallback}}}
 	}
 	command := job.Command[0]
 	if len(job.Command) > 1 {
@@ -420,28 +453,39 @@ func (t *Tool) Test(ctx context.Context, cfg *settings.ColabTest, job TestJob) (
 		}
 	}()
 
+	step, queued = "getting a runtime failed", time.Now()
 	lane, s, reused, unlock, err := t.takeTest(ctx, cfg, job.Timeout)
 	if err != nil {
 		return err
 	}
 	defer unlock() // after the release below
+	rec.Account, rec.Reused = cmp.Or(lane.Account, "1"), reused
 	if job.Commit != nil && !job.Commit() {
+		unwanted = true
+		step = "stopping the runtime failed"
 		// An unused new runtime would only be paid for; a warm one stays warm.
 		if reused {
 			return lane.touch(s.Name)
 		}
 		return lane.stop(s.Name)
 	}
-	started := time.Now()
+	started = time.Now()
+	rec.Queue = int(started.Sub(queued).Seconds())
+	step = "preparing the run failed"
 	keep := false
 	defer func() {
+		rec.Run = int(time.Since(started).Seconds())
 		if keep && !job.Stop {
 			if terr := lane.touch(s.Name); terr == nil {
 				t.logf("%s left warm; it stops after %s idle ('colab test stop' stops it now)", s.Name, short(t.Idle))
 				return
 			}
 		}
-		err = errors.Join(err, lane.stop(s.Name))
+		serr := lane.stop(s.Name)
+		if err == nil {
+			step = "stopping the runtime failed"
+		}
+		err = errors.Join(err, serr)
 	}()
 	if job.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -459,18 +503,33 @@ func (t *Tool) Test(ctx context.Context, cfg *settings.ColabTest, job TestJob) (
 		return err
 	}
 	t.logf("sending %.1f MB", float64(info.Size())/1e6)
+	step = "sending the code failed"
 	if _, err := lane.colab(ctx, false, "upload", "-s", s.Name, archive, "/content/"+path.Base(archive)); err != nil {
 		return err
 	}
-	output := &testOutput{w: io.MultiWriter(log, t.Log)}
-	said, err := lane.colabTo(ctx, output, "exec", "-s", s.Name, "-f", notebook, "--timeout", "0")
+	output.w = io.MultiWriter(log, t.Log)
+	step = "running on the runtime failed"
+	said, err := lane.colabTo(ctx, &output, "exec", "-s", s.Name, "-f", notebook, "--timeout", "0")
 	if err != nil {
+		// Here, since the error loses its chain before the record is written.
+		if errors.Is(err, errConnectionLost) {
+			step = "connection lost"
+		}
 		return errors.Join(err, ctx.Err())
 	}
 	if output.stage == "" {
+		step = "no exit status reported"
 		return fmt.Errorf("the runtime reported no exit status, so the run did not finish: %s", tail(said))
 	}
 	keep = true
+	switch {
+	case output.code == 0:
+		step = "printing the result failed"
+	case output.stage == "setup":
+		step = "setup failed"
+	default:
+		step = "tests failed"
+	}
 
 	var d toon.Doc
 	if job.Commit != nil {

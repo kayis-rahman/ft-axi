@@ -162,8 +162,10 @@ func TestARunTheLineStartsInTimeRunsHereOnly(t *testing.T) {
 	}
 }
 
+// The record tells a moved run by its line wait.
 func TestARunStillWaitingMovesToColab(t *testing.T) {
 	q := newQueuedRun(t)
+	q.after = 1100 * time.Millisecond // whole seconds can show it
 	if err := q.run(context.Background(), 0); err != nil {
 		t.Fatalf("%v\n%s", err, q.log.String())
 	}
@@ -173,6 +175,9 @@ func TestARunStillWaitingMovesToColab(t *testing.T) {
 	q.lineGone(t)
 	if n := q.ranHere(); n != 0 {
 		t.Errorf("ran here %d times", n)
+	}
+	if all := records(t, q.tool); len(all) != 1 || all[0].LineWait < 1 || told(all[0]) != `example/game demo-288 account="2" reused=false exit=0 refused="" failed=""` {
+		t.Errorf("recorded %+v", all)
 	}
 }
 
@@ -197,6 +202,10 @@ func TestTheLineStartingWhileColabGrantsNothingKeepsTheRunHere(t *testing.T) {
 	if calls := q.colabCalls(); strings.Contains(calls, "upload ") || strings.Contains(calls, "exec ") {
 		t.Errorf("sent to colab: %s", calls)
 	}
+	// Neither a pass nor an interrupted run.
+	if all := records(t, q.tool); len(all) != 1 || told(all[0]) != `example/game demo-288 account="" reused=false exit=none refused="left to the heavy-run line" failed=""` {
+		t.Errorf("recorded %+v", all)
+	}
 }
 
 func TestARuntimeNoLongerWantedIsReleasedWithNothingSent(t *testing.T) {
@@ -212,16 +221,20 @@ func TestARuntimeNoLongerWantedIsReleasedWithNothingSent(t *testing.T) {
 	if n := stopped(t, log); n != 1 {
 		t.Errorf("stopped %d runtimes, want the new one: %s", n, raw)
 	}
+	if all := records(t, tool); len(all) != 1 || told(all[0]) != `example/game demo-288 account="2" reused=false exit=none refused="left to the heavy-run line" failed=""` {
+		t.Errorf("recorded %+v", all)
+	}
 }
 
 func TestARunColabCannotTakeStaysInTheLine(t *testing.T) {
 	for name, arrange := range map[string]struct {
-		set  func(t *testing.T, q *queuedRun)
-		said string
+		set     func(t *testing.T, q *queuedRun)
+		said    string
+		refused string
 	}{
-		"unlisted repository":     {func(t *testing.T, q *queuedRun) { q.checkout = checkout(t, "example/other") }, "not on the settings list"},
-		"the month's units spent": {func(_ *testing.T, q *queuedRun) { q.cap = 0 }, "of this month's 0 units"},
-		"no settings":             {func(_ *testing.T, q *queuedRun) { q.unreadableConfig = errors.New("no colab_test section") }, "no colab_test section"},
+		"unlisted repository":     {func(t *testing.T, q *queuedRun) { q.checkout = checkout(t, "example/other") }, "not on the settings list", "repository not on the settings list"},
+		"the month's units spent": {func(_ *testing.T, q *queuedRun) { q.cap = 0 }, "of this month's 0 units", "monthly unit cap reached"},
+		"no settings":             {func(_ *testing.T, q *queuedRun) { q.unreadableConfig = errors.New("no colab_test section") }, "no colab_test section", "no usable colab_test settings or git working copy"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			q := newQueuedRun(t)
@@ -238,6 +251,9 @@ func TestARunColabCannotTakeStaysInTheLine(t *testing.T) {
 			}
 			if calls := q.colabCalls(); calls != "" {
 				t.Errorf("colab was called: %s", calls)
+			}
+			if all := records(t, q.tool); len(all) != 1 || all[0].Refused != arrange.refused {
+				t.Errorf("recorded %+v", all)
 			}
 		})
 	}

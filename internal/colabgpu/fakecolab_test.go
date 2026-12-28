@@ -104,7 +104,7 @@ func fakeTests() {
 	fmt.Println("[colab] Executing cell 1/1...")
 	fmt.Println("@fm line " + base64.StdEncoding.EncodeToString([]byte("ok  example.com/pkg")))
 	if code := cmp.Or(os.Getenv("FAKE_TEST_EXIT"), "0"); code != "none" {
-		fmt.Println("@fm exit " + code + " tests")
+		fmt.Println("@fm exit " + code + " " + cmp.Or(os.Getenv("FAKE_TEST_STAGE"), "tests"))
 	}
 }
 
