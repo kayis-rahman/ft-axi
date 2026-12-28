@@ -88,3 +88,17 @@ Cache: with `browser.cache_dir` set, a profile this tool launches keeps its Cach
 Rules: the port listens on 127.0.0.1 only. Never read, copy or print a profile's cookies, passwords or tokens, and never sign out. Several tasks may share one running profile; touch only your own tabs, and leave Brave running (never `pkill` it; it is shared). If `start` says the profile is open with no answering debugging port, or that its port is taken by a Brave that does not hold the profile, a Brave you did not start is in the way: report it, do not kill it. This never touches Brave's own default profile or Safari.
 
 `bin/fm-brave-profile label [profile]` writes each profile's name and colour into its Preferences and Local State (nothing else; cookies and sign-ins stay). It skips a profile that is open in Brave, because Brave rewrites those files on exit; `start` also applies the label before launching a closed profile. Brave resets a custom avatar icon on exit, so the avatar silhouette just takes the profile colour.
+
+### Read public pages with Lightpanda
+
+Lightpanda is a small browser without a window. It may replace Brave for reading a page, and only on these terms:
+
+- **Set `export LIGHTPANDA_DISABLE_TELEMETRY=true` before its session starts**, so it is inherited by whatever launches the browser.
+- Use 1.0.11 or later (`lightpanda version`).
+- Trusted public sites only: no sign-ins, no cookies, no private data, and never a kept profile.
+- Reading only. Do not fill forms with it or use it to check what a person sees: it can report a hidden field as visible.
+- When a page reads wrong or a read fails, use Brave.
+
+With the variable set, `lightpanda fetch --fail-on-http-error --dump markdown <url>` prints a page; `--dump-selector <css>` reads one element and `--dump-max-bytes 4000` caps a long one. To drive it instead, start a session named for your task with `agent-browser --session <key> --engine lightpanda open <url>`, then `get text <selector>`, and `close` it when done. Neither needs an `fm-brave-profile` tab.
+
+Install it once per Mac, no administrator needed: download `lightpanda-aarch64-macos` from the [1.0.11 release](https://github.com/lightpanda-io/browser/releases/tag/1.0.11), check that `shasum -a 256` prints `0abcfce928daa82d7ff7235351abc5b3f4fe906f5ce7a87d3765cced1e01ca53`, and put it at `~/.local/bin/lightpanda` with mode 755.
