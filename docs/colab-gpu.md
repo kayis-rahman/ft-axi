@@ -95,6 +95,7 @@ The copy has one commit and no history, so a test that reads git history fails t
 A pass on Linux replaces no check a project requires on a Mac or on its pull requests.
 
 The command never runs the tests on this Mac. When it refuses or fails, declare the run in the heavy-run line yourself.
+Output is printed, and added to the run's log, while setup and the command run. The command reads an empty input, so one that waits for typing gets end of file.
 The result names the exit status and a log file of the whole output; the newest 20 logs are kept.
 
 Every `colab test` call, refused and failed ones too, and every `test run` that comes to ask Colab, also adds one line of JSON to `test-runs.jsonl` beside the units ledger (`~/.cache/fm-colab-gpu` unless `FM_COLAB_GPU_STATE` says otherwise), which is never trimmed.
