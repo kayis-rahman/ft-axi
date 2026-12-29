@@ -1,7 +1,8 @@
 // Package cleanup deletes what the size caps do not reach: tasks' build
 // folders, old temporary files, old Claude conversations and, when a drive runs
-// low, the oldest of the build folders and caches before their time. It also
-// warns of a task whose temporary folder has grown large.
+// low, the oldest of the build folders and caches before their time, and on a
+// computer with no extra drive the packages and build output of idle working
+// copies. It also warns of a task whose temporary folder has grown large.
 package cleanup
 
 import (
@@ -61,6 +62,9 @@ type Options struct {
 	TaskTemps string
 	TempWarn  int64
 	TaskKeys  func() (map[string]string, error)
+	// Worktrees holds the app's working copies, "" where low space leaves them
+	// alone.
+	Worktrees string
 	// Caches may be trimmed early when a drive is under Floor.
 	Caches   []cachetrim.Cache
 	Finished func() (map[string]bool, error)
@@ -353,8 +357,9 @@ func (r *run) low() (map[string]bool, error) {
 	return low, nil
 }
 
-// floor takes the oldest resting build folders, then trims the caches, until no
-// drive is under the floor.
+// floor takes the oldest resting build folders, then idle working copies'
+// packages and build output, then trims the caches, until no drive is under the
+// floor.
 func (r *run) floor() error {
 	low, err := r.low()
 	if err != nil || len(low) == 0 {
@@ -393,7 +398,13 @@ func (r *run) floor() error {
 		}
 	}
 
+	low, worktreeErr := r.clearWorktrees(low)
+	err = errors.Join(err, worktreeErr)
+
 	for _, c := range r.Caches {
+		if len(low) == 0 {
+			break
+		}
 		drive := ""
 		for _, d := range r.Drives {
 			if low[d.Root] && d.holds(c.Path) {
@@ -429,9 +440,6 @@ func (r *run) floor() error {
 		var lowErr error
 		if low, lowErr = r.low(); lowErr != nil {
 			return errors.Join(err, lowErr)
-		}
-		if len(low) == 0 {
-			break
 		}
 	}
 	r.Short = len(low) > 0
@@ -471,6 +479,8 @@ type tree struct {
 	size   int64
 	newest time.Time
 	videos []video
+	// checkout is set when a .git is below the root.
+	checkout bool
 	// recent is set, and the rest left unfinished, when something changed
 	// after the given time.
 	recent bool
@@ -507,6 +517,9 @@ func scan(root string, newer time.Time) (tree, error) {
 			device = uint64(st.Dev)
 		} else if uint64(st.Dev) != device {
 			return fmt.Errorf("a volume is mounted at %s", path)
+		}
+		if d.Name() == ".git" && path != root {
+			t.checkout = true
 		}
 		changed := info.ModTime()
 		if c := changeTime(st); c.After(changed) {
