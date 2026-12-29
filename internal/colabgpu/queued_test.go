@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -42,6 +43,14 @@ func queuedStandIns() {
 // the file FAKE_LINE_GATE names exists, then becomes it. A gate holding
 // "cancel" ends the run unstarted, as the app's cancel does.
 func fakeLine(args []string) {
+	// The real line's words when it is ended while it waits, from a moved run's log.
+	ending := make(chan os.Signal, 1)
+	signal.Notify(ending, syscall.SIGTERM)
+	go func() {
+		<-ending
+		fmt.Fprintln(os.Stderr, "ended: signal TERM from outside the program ended this run while it waited in line; its program never started")
+		os.Exit(143)
+	}()
 	_ = os.WriteFile(os.Getenv("FAKE_LINE_PID"), []byte(strconv.Itoa(os.Getpid())), 0o600)
 	i := slices.Index(args, "--")
 	_ = os.WriteFile(os.Getenv("FAKE_LINE_PID")+".declared", []byte(strings.Join(args[:i], " ")), 0o600)
@@ -173,6 +182,10 @@ func TestARunStillWaitingMovesToColab(t *testing.T) {
 		t.Errorf("out:\n%s", out)
 	}
 	q.lineGone(t)
+	// A moved run must not read as a killed one.
+	if said := q.log.String(); strings.Contains(said, "from outside") || !strings.Contains(said, "left the heavy-run line for Colab") {
+		t.Errorf("said:\n%s", said)
+	}
 	if n := q.ranHere(); n != 0 {
 		t.Errorf("ran here %d times", n)
 	}
