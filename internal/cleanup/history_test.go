@@ -22,6 +22,7 @@ func TestOldClaudeConversationsGo(t *testing.T) {
 	held := write(t, filepath.Join(project, "33333333-3333-4333-8333-333333333333.jsonl"), 100)
 	note := write(t, filepath.Join(project, "memory/MEMORY.md"), 100)
 	other := write(t, filepath.Join(project, "notes/keep.md"), 100)
+	unnamed := write(t, filepath.Join(project, "history.jsonl"), 100)
 
 	opt := options(d)
 	opt.History, opt.HistoryAge = projects, 14*24*time.Hour
@@ -39,7 +40,7 @@ func TestOldClaudeConversationsGo(t *testing.T) {
 	if there(old) || there(oldSide) || rep.Freed() != 200 {
 		t.Errorf("the old conversation stayed: %+v", rep)
 	}
-	for _, path := range []string{resumed, resumedSide, held, note, other} {
+	for _, path := range []string{resumed, resumedSide, held, note, other, unnamed} {
 		if !there(path) {
 			t.Errorf("%s was deleted", path)
 		}

@@ -51,7 +51,7 @@ func (r *run) history() error {
 			// Only what is named as a conversation is one: anything else, the
 			// memory folder of Claude's notes among it, stays however old.
 			id, transcript := strings.CutSuffix(e.Name(), ".jsonl")
-			if transcript == e.IsDir() || e.IsDir() && !sessionID.MatchString(id) {
+			if transcript == e.IsDir() || !sessionID.MatchString(id) {
 				continue
 			}
 			if conversations[id] == nil {
