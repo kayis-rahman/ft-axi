@@ -5,8 +5,10 @@ package colabgpu
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -589,8 +591,13 @@ func TestCellRunsTheCommandAfterSetup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := pack(context.Background(), c.Root, filepath.Join(content, "run-1.tar.gz")); err != nil {
+			packed := filepath.Join(t.TempDir(), "run-1.tar.gz")
+			if _, err := pack(context.Background(), c.Root, packed); err != nil {
 				t.Fatal(err)
+			}
+			// Parts far smaller than the archive, so the cell has many to join.
+			if parts := sendInParts(t, packed, content, 16); parts < 11 {
+				t.Fatalf("the archive went in %d parts", parts)
 			}
 			var notebook struct {
 				Cells []struct{ Source []string }
@@ -614,6 +621,65 @@ func TestCellRunsTheCommandAfterSetup(t *testing.T) {
 			}
 			if left, _ := filepath.Glob(filepath.Join(content, "ft-run", "*")); len(left) != 0 {
 				t.Errorf("the run's folder is still there: %v", left)
+			}
+		})
+	}
+}
+
+// sendInParts uploads file to a fake runtime whose /content is the folder
+// content, in parts of at most size bytes, and returns how many arrived.
+func sendInParts(t *testing.T, file, content string, size int64) int {
+	t.Helper()
+	tool, _, _ := testTool(t)
+	old := uploadPartBytes
+	uploadPartBytes = size
+	t.Cleanup(func() { uploadPartBytes = old })
+	t.Setenv("FAKE_COLAB_DIR", content)
+	if err := tool.uploadInParts(context.Background(), "fmtest-1-1", file, "/content/"+filepath.Base(file)); err != nil {
+		t.Fatal(err)
+	}
+	parts, err := filepath.Glob(filepath.Join(content, filepath.Base(file)+".part-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(parts)
+}
+
+// Intent (a checkout too large for one request reaches the runtime): the archive
+// goes in parts no larger than the bound, which joined in name order are the
+// archive byte for byte, and a part the runtime refuses once is sent again.
+func TestArchiveGoesInBoundedPartsAndJoinsBackExactly(t *testing.T) {
+	const size = 1000
+	for name, length := range map[string]int{"under one part": 999, "whole parts": 3 * size, "a short last part": 12*size + 1} {
+		t.Run(name, func(t *testing.T) {
+			body := make([]byte, length)
+			_, _ = rand.Read(body)
+			file := filepath.Join(t.TempDir(), "run-1.tar.gz")
+			if err := os.WriteFile(file, body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			pause := uploadPause
+			uploadPause = time.Millisecond
+			t.Cleanup(func() { uploadPause = pause })
+			t.Setenv("FAKE_COLAB_REFUSE_ONCE", filepath.Join(t.TempDir(), "refused"))
+			content := t.TempDir()
+			if got, want := sendInParts(t, file, content, size), (length+size-1)/size; got != want {
+				t.Fatalf("%d parts, want %d", got, want)
+			}
+			parts, _ := filepath.Glob(filepath.Join(content, "*"))
+			var joined []byte
+			for _, part := range parts { // Glob sorts, as the cell's shell does
+				raw, err := os.ReadFile(part)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(raw) > size {
+					t.Errorf("%s holds %d bytes", filepath.Base(part), len(raw))
+				}
+				joined = append(joined, raw...)
+			}
+			if !bytes.Equal(joined, body) {
+				t.Errorf("joined %d bytes differ from the %d sent", len(joined), len(body))
 			}
 		})
 	}

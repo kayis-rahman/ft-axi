@@ -504,7 +504,7 @@ func (t *Tool) Test(ctx context.Context, cfg *settings.ColabTest, job TestJob) (
 	}
 	t.logf("sending %.1f MB", float64(info.Size())/1e6)
 	step = "sending the code failed"
-	if _, err := lane.colab(ctx, false, "upload", "-s", s.Name, archive, "/content/"+path.Base(archive)); err != nil {
+	if err := lane.uploadInParts(ctx, s.Name, archive, "/content/"+path.Base(archive)); err != nil {
 		return err
 	}
 	output.w = io.MultiWriter(log, t.Log)

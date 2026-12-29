@@ -75,6 +75,13 @@ func fakeColab(args []string) {
 		if filepath.Base(args[4]) == "ask.json" {
 			fakeRefusedUpload()
 		}
+		if marker := os.Getenv("FAKE_COLAB_REFUSE_ONCE"); marker != "" {
+			if _, err := os.Stat(marker); err != nil {
+				_ = os.WriteFile(marker, nil, 0o600)
+				fmt.Println("[colab] Upload failed: 503 Server Error")
+				os.Exit(1)
+			}
+		}
 		fakeUpload(args[3], args[4])
 	case "exec": // exec -s NAME -f NOTEBOOK --timeout S
 		holdUntil("FAKE_COLAB_RUN")
