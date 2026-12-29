@@ -133,6 +133,17 @@ Start the daily Test Lab rotation the settings file names. It uses the gh sign-i
 - `ft-axi timer testlab uninstall`: remove the launchd job
 - `ft-axi timer testlab plist`: print the launchd job
 
+## timer battery
+
+Ring and post a notification when this Mac is on battery at 15%, and once more at 12%. It reads pmset once a minute. With a report issue set, it also comments each warning on that issue in a private GitHub repository.
+
+- `ft-axi timer battery plan`: the battery now, and what has rung since it was last charged
+- `ft-axi timer battery tick [flags]`: read the battery and ring if it newly reached a threshold (used by the launch job)
+- `ft-axi timer battery install`: load the launchd job that runs tick every minute
+- `ft-axi timer battery report-test`: post one comment marked as a test to the report issue
+- `ft-axi timer battery uninstall`: remove the launchd job
+- `ft-axi timer battery plist`: print the launchd job
+
 ## guard
 
 A PreToolUse hook for Bash calls that refuses single sleeps of 2 minutes or more, asc calls that could sign in to Apple and, where the settings file asks, Python that would be kept.
