@@ -20,6 +20,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
 | `ft-axi timer stores` | saves what each store says about your apps once a day, for a panel to read |
+| `ft-axi timer battery` | rings and notifies when a Mac on battery reaches 15% and 12% |
 | `ft-axi guard` | a tool-call hook that refuses long sleeps and commands that would sign in unasked |
 
 `ft-axi <area> --help` lists an area's actions, and `skills/ft-axi/SKILL.md` lists them all for an agent.
@@ -54,7 +55,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 
 - [Installing](docs/install.md) and [settings](docs/settings.md)
 - [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md)
-- Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md)
+- Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [battery](docs/battery-timer.md)
 - [Programs left running from a build folder](docs/stop-folder.md)
 - [Contributing](CONTRIBUTING.md): report issues and send pull requests
 

@@ -14,6 +14,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/invocation"
 	"github.com/kayis-rahman/ft-axi/internal/oldnames"
 	"github.com/kayis-rahman/ft-axi/internal/simlease"
+	"github.com/kayis-rahman/ft-axi/internal/tool/fmbattery"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmbraveprofile"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmcache"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmcolabgpu"
@@ -55,6 +56,7 @@ var tools = []tool{
 	{"timer nightly", &fmnightlytimer.Spec, fmnightlytimer.Main},
 	{"timer stores", &fmstorestimer.Spec, fmstorestimer.Main},
 	{"timer testlab", &fmtestlabtimer.Spec, fmtestlabtimer.Main},
+	{"timer battery", &fmbattery.Spec, fmbattery.Main},
 	{"guard", &fmguard.Spec, fmguard.Main},
 	{"flow", &ftflow.Spec, ftflow.Main},
 	{"release", &ftrelease.Spec, ftrelease.Main},
