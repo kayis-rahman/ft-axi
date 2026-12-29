@@ -20,7 +20,7 @@ import (
 // Spec is the tool's command table.
 var Spec = axi.Tool{
 	Old:         "fm-outside",
-	Description: "Check what you wait on from others (App Store reviews, scheduled workflow runs) and say what changed, or read your apps' status on each store. It reads only.",
+	Description: "Check what you wait on from others (App Store reviews, timed workflow runs) and say what changed, or read your apps' status on each store. It reads only.",
 	Commands: []*axi.Command{
 		{Name: "check", Summary: `read each wait in the list with "asc review status" or "gh-axi api" and say what changed since the last check`,
 			Flags: []axi.Flag{
@@ -40,6 +40,8 @@ var Spec = axi.Tool{
   {"name":"Deploy","kind":"gh-schedule","repo":"OWNER/REPO","workflow":"deploy.yml"}
 ]}
 workflow is its ID, file name or name. gh-axi must be on the search path.
+gh-schedule reads the workflow's scheduled, dispatched and follow-on (workflow_run) runs, never
+its push or pull request runs.
 A first check reports every wait. An unchanged check prints nothing when run as fm-outside, and says
 there are 0 changes when run through ft-axi. It sends and submits nothing.
 Exits 1 if any wait could not be read (its earlier reading is kept), 2 on a wrong command line.

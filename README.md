@@ -13,7 +13,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi stop-folder` | ends what still runs from a build folder |
 | `ft-axi names` | checks the commits a push would publish against your own [private-name list](docs/private-names.md) |
 | `ft-axi sheet` | puts pictures, or a video's frames, on one contact sheet |
-| `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's and Google Play's nightly and production versions |
+| `ft-axi outside` | prints what changed in App Store review and timed GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's and Google Play's nightly and production versions |
 | `ft-axi flow` | keeps the Google Flow credit balance you saw for an account; it opens no browser |
 | `ft-axi flow walk` | makes a Google Flow video of a walk from a preview video: restyled stills, clips between them and room names ([docs/flow-walk.md](docs/flow-walk.md)) |
 | `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload, sets Xcode Cloud's next build number, gathers release notes and prepares a release candidate ([docs/release.md](docs/release.md)) |

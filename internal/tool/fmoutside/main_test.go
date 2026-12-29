@@ -1,9 +1,10 @@
 // The intent under test, as asked of fm-outside: read a list of outside waits,
-// check store review status with asc and scheduled workflow runs with gh-axi,
-// print only what changed since the last run, and read only.
+// check store review status with asc and with gh-axi the workflow runs a timer
+// starts, whether GitHub's schedule, a dispatch or an earlier workflow, print only what changed since the last run, and read only.
 //
 // testdata holds readings captured from asc 7.19.2, with account identifiers
-// replaced, and from gh-axi 0.1.53 and, in the wrapped files, 0.1.35, both
+// replaced, and from gh-axi 0.1.53 and, in the wrapped files and the dispatched
+// runs, 0.1.35, all
 // reading the public cli/cli repository.
 package fmoutside
 
@@ -79,6 +80,22 @@ func TestMain(m *testing.M) {
 			}
 			os.Stdout.Write(list)
 			os.Exit(0)
+		}
+	}
+	// Each event's runs are asked for alone: gh-axi_<event>.stdout answers,
+	// and without one there are no such runs, except that scheduled runs are
+	// answered as any other command is.
+	if name == "gh-axi" {
+		if _, query, ok := strings.Cut(os.Args[2], "/runs?event="); ok {
+			event, _, _ := strings.Cut(query, "&")
+			runs, err := os.ReadFile(filepath.Join(dir, "gh-axi_"+event+".stdout"))
+			if err == nil {
+				os.Stdout.Write(runs)
+				os.Exit(0)
+			}
+			if event != "schedule" {
+				os.Exit(0)
+			}
 		}
 	}
 	if msg, err := answer("stderr"); err == nil {
@@ -179,8 +196,16 @@ func equal(t *testing.T, got, want string) {
 const (
 	reviewLine = "version 1.0 REJECTED, submission UNRESOLVED_ISSUES submitted 2026-12-20T21:47:22.917Z"
 	newestRun  = "scheduled run 52355870470 success, created 2026-12-28T18:15:03Z"
-	runsQuery  = "/runs?event=schedule&per_page=100 --full --jq .workflow_runs[] | [.id, .status, .conclusion, .created_at, .run_attempt] | @tsv\n"
 )
+
+// runsCalls are the reads of one workflow's runs, one per event.
+func runsCalls(workflow string) string {
+	call := "gh-axi api repos/owner/app/actions/workflows/" + workflow + "/runs?event="
+	jq := " --full --jq .workflow_runs[] | [.id, .status, .conclusion, .created_at, .run_attempt"
+	return call + "schedule&per_page=100" + jq + "] | @tsv\n" +
+		call + "workflow_dispatch&per_page=100" + jq + ", .head_branch] | @tsv\n" +
+		call + "workflow_run&per_page=100" + jq + ", .head_branch] | @tsv\n"
+}
 
 func (f fixture) calls() string {
 	f.t.Helper()
@@ -203,7 +228,7 @@ func TestRunsOnlyTheTwoReadCommands(t *testing.T) {
 	f := setup(t)
 	f.check(0)
 	equal(t, f.calls(), "asc review status --app 1000000001 --output json --version 1.0\n"+
-		"gh-axi api repos/owner/app/actions/workflows/deploy.yml"+runsQuery)
+		runsCalls("deploy.yml"))
 }
 
 // gh run list took a workflow's display name, so lists written that way must
@@ -214,7 +239,7 @@ func TestReadsAWorkflowByItsName(t *testing.T) {
 	f.check(0)
 	equal(t, f.calls(), "asc review status --app 1000000001 --output json --version 1.0\n"+
 		"gh-axi api repos/owner/app/actions/workflows?per_page=100 --full --jq .workflows[] | [.id, .state, .name] | @tsv --paginate\n"+
-		"gh-axi api repos/owner/app/actions/workflows/354871894"+runsQuery)
+		runsCalls("354871894"))
 }
 
 // The installed gh-axi differs between computers, and 0.1.35 wraps what it
@@ -227,7 +252,7 @@ func TestReadsWhatAnOlderGHAxiWraps(t *testing.T) {
 	equal(t, f.check(0), changed(`App review,"`+reviewLine+`",""`, `Deploy,"scheduled run 52376318337 success, created 2026-12-28T20:11:55Z",""`))
 
 	f.write("gh-axi.stdout", captured(t, "gh-axi-wrapped-no-runs.txt"))
-	if out := f.check(0); !strings.Contains(out, "no scheduled run") {
+	if out := f.check(0); !strings.Contains(out, "no run") {
 		t.Errorf("printed: %s", out)
 	}
 }
@@ -285,6 +310,48 @@ func TestPrintsAFailedRunBehindTheNewestOne(t *testing.T) {
 
 	out = f.check(0)
 	equal(t, out, "")
+}
+
+// A nightly a timer elsewhere dispatches is read like a scheduled one.
+func TestReportsDispatchedRunsAndTheirFailures(t *testing.T) {
+	f := setup(t)
+	f.check(0)
+
+	f.write("gh-axi_workflow_dispatch.stdout", captured(t, "gh-axi-dispatched-runs.txt"))
+	// The captured dispatches are older than the newest scheduled run.
+	equal(t, f.check(0), "")
+
+	f.write("gh-axi_workflow_dispatch.stdout", "api_response:\n  body: \""+
+		`52400000002\tcompleted\tsuccess\t2026-12-29T04:00:00Z\t1\tmain\n`+
+		`52400000001\tcompleted\tfailure\t2026-12-28T23:00:00Z\t1\tmain"`+"\n  truncated: false\n")
+	equal(t, f.check(0), changed(`Deploy,"dispatched run 52400000002 success on main, created 2026-12-29T04:00:00Z","`+newestRun+`"`,
+		`Deploy,"dispatched run 52400000001 failure on main, created 2026-12-28T23:00:00Z",""`))
+	equal(t, f.check(0), "")
+}
+
+// Each run of the workflow before it starts a follow-on run, mostly skipped:
+// those must not hide the one that ran.
+func TestASkippedFollowOnRunDoesNotHideAFailedOne(t *testing.T) {
+	f := setup(t)
+	f.check(0)
+	f.write("gh-axi_workflow_run.stdout",
+		"52400000002\tcompleted\tskipped\t2026-12-29T18:00:00Z\t1\tmain\n"+
+			"52400000001\tcompleted\tfailure\t2026-12-29T11:00:00Z\t1\tmain\n")
+	equal(t, f.check(0), changed(`Deploy,"follow-on run 52400000001 failure on main, created 2026-12-29T11:00:00Z","`+newestRun+`"`))
+}
+
+// A state saved when only scheduled runs were read must not turn every old
+// dispatched failure into news; later ones are.
+func TestAnEarlierStateDoesNotReportOldDispatchedFailures(t *testing.T) {
+	f := setup(t)
+	f.write("waits.json.state.json", `{"gh-schedule|||owner/app|deploy.yml":{"summary":"`+newestRun+`"},
+ "asc-review|1000000001|1.0||":{"summary":"`+reviewLine+`"}}`)
+	old := "52300000001\tcompleted\tfailure\t2026-12-01T04:00:00Z\t1\tmain\n"
+	f.write("gh-axi_workflow_dispatch.stdout", old)
+	equal(t, f.check(0), "")
+
+	f.write("gh-axi_workflow_dispatch.stdout", "52300000002\tcompleted\tfailure\t2026-12-02T04:00:00Z\t1\tmain\n"+old)
+	equal(t, f.check(0), changed(`Deploy,"dispatched run 52300000002 failure on main, created 2026-12-02T04:00:00Z",""`))
 }
 
 func TestAFailedReadKeepsTheEarlierReading(t *testing.T) {

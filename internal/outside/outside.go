@@ -1,5 +1,5 @@
 // Package outside reads things you wait on from others (App Store
-// reviews, scheduled GitHub workflow runs) and reports what differs from the
+// reviews, GitHub workflow runs) and reports what differs from the
 // last reading, and reads each app's status on each store and what was said
 // about it. It runs only reading commands of asc and gh-axi and gets public store
 // pages, so it can never send or submit anything.
@@ -27,11 +27,21 @@ const (
 	kindSchedule = "gh-schedule"
 
 	// runLimit covers more than a day of a half-hourly schedule, so a daily
-	// check still sees a failure that later runs followed.
+	// check still sees a failure that later runs followed. It is per event.
 	runLimit = "100"
 
 	commandTimeout = 2 * time.Minute
 )
+
+// runEvents are what a gh-schedule wait reads: a job meant to run on a timer
+// may be started by GitHub's schedule, by a timer elsewhere (a dispatch) or
+// after another workflow. Each is asked for alone, so that runs for pushes and
+// pull requests never crowd them out of the limit.
+var runEvents = []struct{ name, label string }{
+	{"schedule", "scheduled"},
+	{"workflow_dispatch", "dispatched"},
+	{"workflow_run", "follow-on"},
+}
 
 // Wait is one entry of the list.
 type Wait struct {
@@ -96,13 +106,17 @@ func ReadList(path string) ([]Wait, error) {
 // reading is what one wait showed, and what the state file keeps of it.
 type reading struct {
 	Summary string `json:"summary"`
-	// Failed lists the scheduled runs, among those read, that did not succeed.
+	// Failed lists the runs, among those read, that did not succeed.
 	Failed []failure `json:"failed,omitempty"`
+	// AllEvents is unset in a reading saved when only scheduled runs were
+	// read: the other events' older failures are then history, not news.
+	AllEvents bool `json:"all_events,omitempty"`
 }
 
 type failure struct {
 	ID      string `json:"id"`
 	Summary string `json:"summary"`
+	event   string
 }
 
 // Check reads every wait, hands tell what changed since the state file was
@@ -144,6 +158,9 @@ func Check(ctx context.Context, waits []Wait, statePath string, tell func(Report
 		// The first reading of a wait reports where it stands, not its history.
 		if known {
 			for _, f := range now.Failed {
+				if !old.AllEvents && f.event != "schedule" {
+					continue
+				}
 				had := slices.ContainsFunc(old.Failed, func(o failure) bool { return o.ID == f.ID })
 				// The latest run is already in the change above.
 				if !had && !strings.Contains(now.Summary, f.Summary) {
@@ -280,37 +297,73 @@ func readSchedule(ctx context.Context, w Wait) (reading, error) {
 	if err != nil {
 		return reading{}, err
 	}
-	// gh-axi run list prints no status, conclusion or creation time, so this
-	// asks the API.
-	runs, err := apiLines(ctx, "repos/"+w.Repo+"/actions/workflows/"+workflow+"/runs?event=schedule&per_page="+runLimit,
-		".workflow_runs[] | [.id, .status, .conclusion, .created_at, .run_attempt] | @tsv", 5)
+	runs, err := workflowRuns(ctx, w.Repo, workflow)
 	if err != nil {
 		return reading{}, err
 	}
-	r := reading{Summary: "no scheduled run"}
-	for i, x := range runs {
-		id, status, conclusion, created := x[0], x[1], x[2], x[3]
-		attempt, err := strconv.Atoi(x[4])
-		if err != nil {
-			return reading{}, fmt.Errorf("gh-axi output: %w", err)
+	r := reading{Summary: "no run", AllEvents: true}
+	newest := true
+	for _, x := range runs {
+		result := x.status
+		if x.status == "completed" {
+			result = x.conclusion
 		}
-		result := status
-		if status == "completed" {
-			result = conclusion
+		sum := fmt.Sprintf("%s run %s %s", x.label, x.id, result)
+		if x.branch != "" {
+			sum += " on " + x.branch
 		}
-		sum := fmt.Sprintf("scheduled run %s %s, created %s", id, result, created)
-		if attempt > 1 {
-			sum += fmt.Sprintf(", attempt %d", attempt)
+		sum += ", created " + x.created
+		if x.attempt > 1 {
+			sum += fmt.Sprintf(", attempt %d", x.attempt)
 		}
-		// The API lists the newest run first.
-		if i == 0 {
-			r.Summary = sum
+		// A follow-on run is skipped each time the run before it does not
+		// call for one, which would hide the last run that did something.
+		if newest && !(x.event == "workflow_run" && result == "skipped") {
+			r.Summary, newest = sum, false
 		}
-		if status == "completed" && !slices.Contains([]string{"success", "skipped", "neutral"}, conclusion) {
-			r.Failed = append(r.Failed, failure{ID: fmt.Sprintf("%s/%d", id, attempt), Summary: sum})
+		if x.status == "completed" && !slices.Contains([]string{"success", "skipped", "neutral"}, x.conclusion) {
+			r.Failed = append(r.Failed, failure{ID: fmt.Sprintf("%s/%d", x.id, x.attempt), Summary: sum, event: x.event})
 		}
 	}
 	return r, nil
+}
+
+type workflowRun struct {
+	event, label, id, status, conclusion, created, branch string
+	attempt                                               int
+}
+
+// workflowRuns reads the runs of each of runEvents, newest first.
+func workflowRuns(ctx context.Context, repo, workflow string) ([]workflowRun, error) {
+	var runs []workflowRun
+	for _, e := range runEvents {
+		// gh-axi run list prints no status, conclusion or creation time, so
+		// this asks the API.
+		jq, fields := ".id, .status, .conclusion, .created_at, .run_attempt", 5
+		// The branch tells a dispatch by hand on a topic branch from the
+		// timer's; a schedule only ever runs on the default branch.
+		if e.name != "schedule" {
+			jq, fields = jq+", .head_branch", 6
+		}
+		lines, err := apiLines(ctx, "repos/"+repo+"/actions/workflows/"+workflow+"/runs?event="+e.name+"&per_page="+runLimit,
+			".workflow_runs[] | ["+jq+"] | @tsv", fields)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range lines {
+			run := workflowRun{event: e.name, label: e.label, id: x[0], status: x[1], conclusion: x[2], created: x[3]}
+			if run.attempt, err = strconv.Atoi(x[4]); err != nil {
+				return nil, fmt.Errorf("gh-axi output: %w", err)
+			}
+			if fields == 6 {
+				run.branch = x[5]
+			}
+			runs = append(runs, run)
+		}
+	}
+	// The times are all UTC in one format, so they sort as text.
+	slices.SortStableFunc(runs, func(a, b workflowRun) int { return strings.Compare(b.created, a.created) })
+	return runs, nil
 }
 
 // workflowRef is what the API takes in a workflow's place: its ID or file name.
