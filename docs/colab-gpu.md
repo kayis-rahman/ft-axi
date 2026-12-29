@@ -90,6 +90,7 @@ ft-axi colab test stop                  # stop the idle ones; --force stops a bu
 The command runs in the folder you call it from, on a fresh copy of the working copy.
 Sent are the tracked files as they are on disk and the new files git does not ignore.
 Never sent are keys, keystores, `.env` files (`*.env` and `.env.example` too), service account files and any file holding a private key; the result lists them under `not_sent`.
+The copy goes up as one compressed archive in parts of 20 MB, each tried three times, and the runtime joins them; a large checkout on a link slower than about 7 Mbit/s up can still fail.
 The copy has one commit and no history, so a test that reads git history fails there.
 A pass on Linux replaces no check a project requires on a Mac or on its pull requests.
 
