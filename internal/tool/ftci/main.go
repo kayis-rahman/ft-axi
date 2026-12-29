@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -211,11 +210,6 @@ func age(d time.Duration) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-var (
-	repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	remote   = regexp.MustCompile(`github\.com[:/]([^/]+/[^/]+?)(\.git)?/?$`)
-)
-
 // pull reads the pull request the arguments name, and the checks they match.
 func pull(ctx context.Context, c *ci.Client, call *axi.Call) (ci.Pull, []ci.Check, string, error) {
 	var none ci.Pull
@@ -226,13 +220,12 @@ func pull(ctx context.Context, c *ci.Client, call *axi.Call) (ci.Pull, []ci.Chec
 	repo := call.String("repo")
 	if repo == "" {
 		url, err := c.Run(ctx, "git", "remote", "get-url", "origin")
-		m := remote.FindStringSubmatch(strings.TrimSpace(string(url)))
-		if err != nil || m == nil {
+		repo = ci.FromRemote(string(url))
+		if err != nil || repo == "" {
 			return none, nil, "", axi.Usagef("no GitHub origin in this folder").With("add --repo OWNER/NAME")
 		}
-		repo = m[1]
 	}
-	if !repoName.MatchString(repo) || strings.Contains(repo, "..") {
+	if !ci.IsRepo(repo) {
 		return none, nil, "", axi.Usagef("--repo %q is not OWNER/NAME", repo)
 	}
 	p, err := c.Checks(ctx, repo, number)

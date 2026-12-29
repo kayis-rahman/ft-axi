@@ -96,7 +96,7 @@ func storeVersion(s string) (Version, bool) {
 	return ParseVersion(s)
 }
 
-// Check returns every reason not to upload a build of HEAD: a number that is
+// Check returns every reason not to upload a build of the commit: a number that is
 // not above each store's highest, a version already released, a note file that
 // is not one and, when base is given, a change since base with no note.
 func (r Repo) Check(b Build, base string, stores []Store) ([]string, error) {

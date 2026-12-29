@@ -1,6 +1,7 @@
 // Package ftrelease is `ft-axi release`, which gives an app's builds their
-// version and build number, checks them before an upload and gathers the notes.
-// It reads the app's checkout and the files it is given; only set-xcode-number
+// version and build number, checks them before an upload, gathers the notes and
+// prepares a candidate. It reads the app's checkout and the files it is given;
+// candidate also reads GitHub's checks through gh, and only set-xcode-number
 // reaches Apple, through asc.
 package ftrelease
 
@@ -16,15 +17,24 @@ import (
 	"time"
 
 	"github.com/kayis-rahman/ft-axi/internal/axi"
+	"github.com/kayis-rahman/ft-axi/internal/ci"
 	"github.com/kayis-rahman/ft-axi/internal/release"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
 )
 
 var root = axi.Flag{Name: "root", Value: "<folder>", Def: ".", Help: "the app's checkout, where VERSION is"}
 
+// The store figures check and candidate take.
+var (
+	iosHighest     = axi.Flag{Name: "ios-highest", Value: "<n>", Def: "", Help: "highest build number App Store Connect holds, 0 for none"}
+	androidHighest = axi.Flag{Name: "android-highest", Value: "<n>", Def: "", Help: "highest version code Google Play holds, 0 for none"}
+	snapshotFile   = axi.Flag{Name: "stores", Value: "<snapshot.json>", Def: "", Help: "read the stores' builds and released versions from the stores\n                       timer's snapshot"}
+	appName        = axi.Flag{Name: "app", Value: "<name>", Def: "", Help: "the app's name in that snapshot"}
+)
+
 // Spec is the tool's command table. It has no old name.
 var Spec = axi.Tool{
-	Description: "Give an app's builds one version and build number on iOS and Android, check them before an upload and gather release notes. Only set-xcode-number reaches a store.",
+	Description: "Give an app's builds one version and build number on iOS and Android, check them before an upload, gather release notes and prepare a release candidate. Only set-xcode-number reaches a store.",
 	Commands: []*axi.Command{
 		{Name: "number", Summary: "print the version and build number of the commit checked out",
 			Flags:    []axi.Flag{root},
@@ -38,12 +48,19 @@ var Spec = axi.Tool{
 			Summary: "refuse a build number not above each store's highest, a released version and a\nchange without a note",
 			Flags: []axi.Flag{root,
 				{Name: "base", Value: "<ref>", Def: "", Help: "the branch a change is merged into: the change since it must add\n                       a note file"},
-				{Name: "ios-highest", Value: "<n>", Def: "", Help: "highest build number App Store Connect holds, 0 for none"},
-				{Name: "android-highest", Value: "<n>", Def: "", Help: "highest version code Google Play holds, 0 for none"},
-				{Name: "stores", Value: "<snapshot.json>", Def: "", Help: "read the stores' builds and released versions from the stores\n                       timer's snapshot"},
-				{Name: "app", Value: "<name>", Def: "", Help: "the app's name in that snapshot"},
+				iosHighest, androidHighest, snapshotFile, appName,
 			},
 			Examples: []string{"{} check --base origin/main", "{} check --ios-highest 103 --android-highest 233"}},
+		{Name: "candidate",
+			Summary: "pick the newest commit whose named checks passed, gather its notes, draft the\nstore text, list changes without a note and run the store check: pass or fail",
+			Flags: []axi.Flag{root,
+				{Name: "check", Value: "<name>", Def: []string(nil), Help: "a GitHub check the commit must have passed; give each its own\n                       --check"},
+				{Name: "from", Value: "<ref>", Def: "HEAD", Help: "look from this commit back to the last release tag"},
+				{Name: "repo", Value: "OWNER/NAME", Def: "", Help: "the GitHub repository (default: the origin of the checkout)"},
+				iosHighest, androidHighest, snapshotFile, appName,
+				{Name: "limit", Value: "<chars>", Def: 0, Help: "keep the drafted text within this many characters; Google Play\n                       takes 500"},
+			},
+			Examples: []string{"{} candidate --check test --stores snapshot.json --app Game", "{} candidate --check test --check nightly --ios-highest 103 --android-highest 233 --limit 500"}},
 		{Name: "set-xcode-number",
 			Summary: "set an Xcode Cloud product's next build number to the commit's, before its build\nis started",
 			Flags: []axi.Flag{root,
@@ -61,16 +78,20 @@ var Spec = axi.Tool{
 	Notes: `The build number is the commit's UTC time as YYMMDDHH. The version is the next patch after the
 last vX.Y.Z tag, the next minor after a breaking change, or VERSION when that is higher or nothing
 is released; a version tagged on any branch is stepped past. A change's note is a file release-notes/changes/<name>.json. docs/release.md has both.
+candidate reads checks through the gh sign-in; it uploads, tags and submits nothing and signs in nowhere.
 set-xcode-number needs asc and a web session its account's owner signed in; it never signs in.
 `,
 }
 
 // Main runs the tool on the words after its name.
 func Main(args []string) {
-	os.Exit(command(args, os.Stdout))
+	os.Exit(command(context.Background(), ci.New(""), args, os.Stdout))
 }
 
-func command(args []string, out io.Writer) int {
+// errRefused is a candidate that failed: its answer is written all the same.
+var errRefused = errors.New("refused")
+
+func command(ctx context.Context, hub *ci.Client, args []string, out io.Writer) int {
 	call, code, done := Spec.Parse(args, out)
 	if done {
 		return code
@@ -79,9 +100,13 @@ func command(args []string, out io.Writer) int {
 	actions := map[string]func(release.Repo, *axi.Call, *toon.Doc) error{
 		"number": number, "stamp": stamp, "check": check, "notes": notes,
 		"set-xcode-number": setXcodeNumber,
+		"candidate":        func(r release.Repo, c *axi.Call, d *toon.Doc) error { return candidate(ctx, hub, r, c, d) },
 	}
 	var d toon.Doc
-	if err := actions[call.Command.Name](repo, call, &d); err != nil {
+	exit := 0
+	if err := actions[call.Command.Name](repo, call, &d); errors.Is(err, errRefused) {
+		exit = 1
+	} else if err != nil {
 		if errors.Is(err, release.ErrShallow) {
 			err = &axi.Error{Code: 1, Message: err.Error(), Help: []string{"Run `git fetch --unshallow --tags` in the checkout first"}}
 		}
@@ -90,7 +115,7 @@ func command(args []string, out io.Writer) int {
 	if _, err := io.WriteString(out, d.String()); err != nil {
 		return 1
 	}
-	return 0
+	return exit
 }
 
 func describe(d *toon.Doc, b release.Build) {
@@ -303,7 +328,7 @@ func notes(repo release.Repo, call *axi.Call, d *toon.Doc) error {
 		if err != nil {
 			return err
 		}
-		path := filepath.Join("store", "release-notes", b.Version.String()+".txt")
+		path := filepath.Join(release.TextDir, b.Version.String()+".txt")
 		if err := create(within(repo, path), text); errors.Is(err, os.ErrExist) {
 			return fmt.Errorf("%s is already there; it may be the approved text, so it is kept", path)
 		} else if err != nil {

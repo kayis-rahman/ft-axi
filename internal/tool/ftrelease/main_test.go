@@ -10,6 +10,7 @@
 package ftrelease
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kayis-rahman/ft-axi/internal/ci"
 	"github.com/kayis-rahman/ft-axi/internal/invocation"
 	"github.com/kayis-rahman/ft-axi/internal/outside"
 )
@@ -86,7 +88,7 @@ func (a app) commit(when string, message ...string) {
 func (a app) run(code int, args ...string) string {
 	a.t.Helper()
 	var out strings.Builder
-	if got := command(append(args, "--root", a.dir), &out); got != code {
+	if got := command(context.Background(), ci.New(""), append(args, "--root", a.dir), &out); got != code {
 		a.t.Fatalf("%v exited %d, want %d; printed: %s", args, got, code, out.String())
 	}
 	return out.String()

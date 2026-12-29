@@ -65,7 +65,7 @@ func parseNote(data []byte) (Note, error) {
 	return n, nil
 }
 
-// File is one note file as HEAD holds it.
+// File is one note file as the commit holds it.
 type File struct {
 	Path string
 	Note Note
@@ -89,7 +89,7 @@ func (r Repo) noteFiles(args ...string) ([]string, error) {
 func (r Repo) read(paths []string) ([]File, error) {
 	var files []File
 	for _, p := range paths {
-		data, err := r.git("show", "HEAD:./"+p)
+		data, err := r.git("show", r.rev()+":./"+p)
 		if err != nil {
 			return nil, err
 		}
@@ -99,36 +99,36 @@ func (r Repo) read(paths []string) ([]File, error) {
 	return files, nil
 }
 
-// AllNotes reads every note file HEAD holds.
+// AllNotes reads every note file the commit holds.
 func (r Repo) AllNotes() ([]File, error) {
-	paths, err := r.noteFiles("-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD")
+	paths, err := r.noteFiles("-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", r.rev())
 	if err != nil {
 		return nil, err
 	}
 	return r.read(paths)
 }
 
-// NotesSince reads the note files HEAD has that the commit since did not, or
+// NotesSince reads the note files the commit has that since did not, or
 // every note file when since is "".
 func (r Repo) NotesSince(since string) ([]File, error) {
 	if since == "" {
 		return r.AllNotes()
 	}
-	paths, err := r.noteFiles("-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--diff-filter=A", "--relative", since, "HEAD")
+	paths, err := r.noteFiles("-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--diff-filter=A", "--relative", since, r.rev())
 	if err != nil {
 		return nil, err
 	}
 	return r.read(paths)
 }
 
-// Change is what HEAD's branch did since it left base: whether it changed
+// Change is what the commit's branch did since it left base: whether it changed
 // anything, and whether it added a note file.
 func (r Repo) Change(base string) (changed, noted bool, err error) {
-	out, err := r.git("diff", "--name-only", "--relative", base+"...HEAD")
+	out, err := r.git("diff", "--name-only", "--relative", base+"..."+r.rev())
 	if err != nil {
 		return false, false, err
 	}
-	added, err := r.noteFiles("-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--diff-filter=A", "--relative", base+"...HEAD")
+	added, err := r.noteFiles("-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--diff-filter=A", "--relative", base+"..."+r.rev())
 	return out != "", len(added) > 0, err
 }
 

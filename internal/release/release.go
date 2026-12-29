@@ -17,7 +17,18 @@ import (
 )
 
 // Repo is an app's git checkout, at the folder that holds VERSION.
-type Repo struct{ Dir string }
+type Repo struct {
+	Dir string
+	// Rev is the commit every answer is about, HEAD when "".
+	Rev string
+}
+
+func (r Repo) rev() string {
+	if r.Rev == "" {
+		return "HEAD"
+	}
+	return r.Rev
+}
 
 // git returns what a git command printed. Paths it names are relative to Dir.
 func (r Repo) git(args ...string) (string, error) {
@@ -98,10 +109,10 @@ func (r Repo) tags(filter ...string) ([]Version, error) {
 // branch.
 func (r Repo) Released() ([]Version, error) { return r.tags() }
 
-// LastRelease is the tag of the newest released version in HEAD's history, or
-// "" when there is none.
+// LastRelease is the tag of the newest released version in the commit's
+// history, or "" when there is none.
 func (r Repo) LastRelease() (string, error) {
-	merged, err := r.tags("--merged", "HEAD")
+	merged, err := r.tags("--merged", r.rev())
 	if err != nil || len(merged) == 0 {
 		return "", err
 	}
@@ -133,9 +144,9 @@ func (r Repo) Whole() error {
 	return err
 }
 
-// Number answers for HEAD. The version follows the kinds of change since the
-// last release, as Infinitary's does: the next patch, or the next minor after a
-// breaking change. VERSION names the first release, and a higher one there is
+// Number answers for the commit. The version follows the kinds of change since
+// the last release, as Infinitary's does: the next patch, or the next minor
+// after a breaking change. VERSION names the first release, and a higher one there is
 // how a person raises the major version. A version tagged on any branch is
 // taken, so the answer steps past it by the same kind of change; it does not
 // jump to above the highest tag, as an older release line keeps its own numbers.
@@ -144,7 +155,7 @@ func (r Repo) Number() (Build, error) {
 	if err := r.Whole(); err != nil {
 		return b, err
 	}
-	head, err := r.git("log", "-1", "--format=%H %ct", "HEAD")
+	head, err := r.git("log", "-1", "--format=%H %ct", r.rev())
 	if err != nil {
 		return b, err
 	}
@@ -163,7 +174,7 @@ func (r Repo) Number() (Build, error) {
 
 func (r Repo) version() (Version, string, error) {
 	// ./ reads the VERSION of Dir even when it is below the repository's top.
-	text, err := r.git("show", "HEAD:./VERSION")
+	text, err := r.git("show", r.rev()+":./VERSION")
 	if err != nil {
 		return Version{}, "", fmt.Errorf("no committed VERSION file: %w", err)
 	}
@@ -171,7 +182,7 @@ func (r Repo) version() (Version, string, error) {
 	if !ok {
 		return Version{}, "", fmt.Errorf("VERSION must be MAJOR.MINOR.PATCH, got %q", strings.TrimSpace(text))
 	}
-	here, err := r.tags("--points-at", "HEAD")
+	here, err := r.tags("--points-at", r.rev())
 	if err != nil {
 		return Version{}, "", err
 	}
@@ -228,11 +239,11 @@ var (
 )
 
 func (r Repo) breakingSince(tag string) (bool, error) {
-	subjects, err := r.git("log", tag+"..HEAD", "--format=%s")
+	subjects, err := r.git("log", tag+".."+r.rev(), "--format=%s")
 	if err != nil {
 		return false, err
 	}
-	bodies, err := r.git("log", tag+"..HEAD", "--format=%b")
+	bodies, err := r.git("log", tag+".."+r.rev(), "--format=%b")
 	if err != nil {
 		return false, err
 	}
