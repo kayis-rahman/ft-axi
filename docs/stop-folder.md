@@ -8,7 +8,7 @@ A task's builds and test copies often go in a folder of their own, such as `Buil
 bin/fm-stop-folder [-n] <build folder>
 ```
 
-It ends every program that works in the folder, runs from it or holds a file open in it, and their children: an end request, then a kill after five seconds. `-n` only lists. It deletes nothing (the cache timer expires build folders: [cache.md](cache.md#build-folders-temporary-files-and-low-space)), works after the folder is deleted, and refuses `BuildCache/home`, which holds the shared caches.
+It ends every program that works in the folder, runs from it or holds a file open in it, and their children: an end request, then a kill after five seconds. `-n` only lists. It deletes nothing (the cache timer expires build folders: [cache.md](cache.md#build-folders-temporary-files-claude-history-and-low-space)), works after the folder is deleted, and refuses `BuildCache/home`, which holds the shared caches.
 
 One kind of program is named and left running: an app under `/Applications` or `/System` that only holds a file open there, such as the shared sign-in browser during an upload, or a video player. An app that works in the folder, or that an ended program started, is ended.
 

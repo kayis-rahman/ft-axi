@@ -326,3 +326,10 @@ func TestLowSpaceTakesTheOldestFirst(t *testing.T) {
 		t.Fatalf("newer %v, cache under its ceiling %v, folder used a minute ago %v, short %v", there(newer), there(cached), there(now), rep.Short)
 	}
 }
+
+func chtimes(t *testing.T, path string, when time.Time) {
+	t.Helper()
+	if err := os.Chtimes(path, when, when); err != nil {
+		t.Fatal(err)
+	}
+}

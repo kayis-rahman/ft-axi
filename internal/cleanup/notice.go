@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/kayis-rahman/ft-axi/internal/cachetrim"
@@ -19,14 +20,16 @@ const repeatAfter = 24 * time.Hour
 // keptNotices bounds the file; an unread notice older than these is dropped.
 const keptNotices = 20
 
-// Notice is one low-space run for the owner to be told of.
+// Notice is one low-space run or large task folder for the owner to be told of.
 type Notice struct {
 	Time time.Time `json:"time"`
 	Text string    `json:"text"`
 	Told bool      `json:"told,omitempty"`
+	// Task is set on a large temporary folder's warning.
+	Task string `json:"task,omitempty"`
 }
 
-// NoticeFile is where a Mac keeps the low-space notices.
+// NoticeFile is where a Mac keeps the disk space notices.
 func NoticeFile() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -84,7 +87,7 @@ func Record(file string, r Report, floor int64, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if early == 0 && (!r.Short || len(list) > 0 && now.Sub(list[len(list)-1].Time) < repeatAfter) {
+	if early == 0 && (!r.Short || toldSince(list, "", now.Add(-repeatAfter))) {
 		return "", nil
 	}
 	text := "Low disk space."
@@ -97,6 +100,37 @@ func Record(file string, r Report, floor int64, now time.Time) (string, error) {
 	}
 	list = append(list, Notice{Time: now, Text: text})
 	return text, saveNotices(file, list[max(0, len(list)-keptNotices):])
+}
+
+// toldSince reports whether a notice about task, "" for low space, is newer than
+// since.
+func toldSince(list []Notice, task string, since time.Time) bool {
+	return slices.ContainsFunc(list, func(n Notice) bool { return n.Task == task && n.Time.After(since) })
+}
+
+// RecordLarge saves a notice for each large task folder not warned of in the
+// last day, and returns their words.
+func RecordLarge(file string, r Report, limit int64, now time.Time) (texts []string, err error) {
+	if len(r.Large) == 0 {
+		return nil, nil
+	}
+	list, err := readNotices(file)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range r.Large {
+		if toldSince(list, l.Task, now.Add(-repeatAfter)) {
+			continue
+		}
+		text := fmt.Sprintf("Task %s's temporary folder holds %s, over %s. Nothing was deleted.",
+			l.Task, cachetrim.Human(l.Size), cachetrim.Human(limit))
+		texts = append(texts, text)
+		list = append(list, Notice{Time: now, Text: text, Task: l.Task})
+	}
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	return texts, saveNotices(file, list[max(0, len(list)-keptNotices):])
 }
 
 // Untold returns the notices not yet returned by an earlier call, and marks

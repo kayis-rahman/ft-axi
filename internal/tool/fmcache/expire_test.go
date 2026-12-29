@@ -79,5 +79,55 @@ func TestTrimDeletesEarlyAndTellsOnce(t *testing.T) {
 		t.Fatalf("told %q", told)
 	}
 	call("notice", "deleted 1 build folders or caches early")
-	call("notice", "0 new low-space notices")
+	call("notice", "0 new disk space notices")
+}
+
+// Intent (the task's goal): a Mac with no extra drive trims its caches early
+// below the floor and tells the captain, and one that names a drive does not
+// put that floor on its internal disk, even with the drive unplugged.
+func TestFloorWithNoDriveIsForTheInternalDisk(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("space is kept free only on a Mac")
+	}
+	for _, c := range []struct {
+		name, settings string
+		kept           bool
+	}{
+		{"no drive named", `{"cache":{"free_floor_gb":15}}`, false},
+		{"named drive missing", `{"cache":{"free_floor_gb":15,"work_drive":"/Volumes/not-here"}}`, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			file := filepath.Join(home, ".config/ft-axi/settings.json")
+			writeOld(t, file, 0)
+			if err := os.WriteFile(file, []byte(c.settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cached := filepath.Join(home, "Library/Caches/pip/wheel")
+			writeOld(t, cached, 500)
+			caches := []cachetrim.Cache{{Name: "pip", Path: filepath.Dir(cached), Strategy: cachetrim.Files, Cap: 1 << 30, Trim: 1}}
+
+			e, err := systemExpiry(now, caches)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A full disk, whatever this Mac holds.
+			e.options.Free = func(string) (int64, error) { return 5 << 30, nil }
+			var told []string
+			e.notify = func(text string) error { told = append(told, text); return nil }
+			var out strings.Builder
+			if err := runExpiry(&out, e, false, nil); err != nil {
+				t.Fatal(err)
+			}
+			_, err = os.Stat(cached)
+			if c.kept {
+				if err != nil || len(told) != 0 {
+					t.Errorf("trimmed or told: %v %q\n%s", err, told, out.String())
+				}
+			} else if !os.IsNotExist(err) || len(told) != 1 || !strings.Contains(told[0], "Still under the 15.0 GB floor") {
+				t.Errorf("not trimmed and told: %v %q\n%s", err, told, out.String())
+			}
+		})
+	}
 }

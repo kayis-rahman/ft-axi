@@ -77,7 +77,14 @@ type Cache struct {
 	TempDays int `json:"temp_days,omitempty"`
 	// FreeFloorGB, above zero, deletes the oldest build folders and caches
 	// early when a drive has less free.
+	// A computer that names no drive has it apply to its internal disk.
 	FreeFloorGB int `json:"free_floor_gb,omitempty"`
+	// ClaudeHistoryDays, above zero, deletes Claude conversations under
+	// ~/.claude/projects that have rested this long.
+	ClaudeHistoryDays int `json:"claude_history_days,omitempty"`
+	// TaskTempWarnGB, above zero, warns when one task's temporary folder holds
+	// more. It deletes nothing.
+	TaskTempWarnGB int `json:"task_temp_warn_gb,omitempty"`
 }
 
 // Nightly is the workflows to start each night.
@@ -346,8 +353,8 @@ func LoadCache() (*Cache, error) {
 	if s.Cache == nil {
 		return nil, missing("cache")
 	}
-	if c := s.Cache; c.BuildUnusedHours < 0 || c.TempDays < 0 || c.FreeFloorGB < 0 {
-		return nil, errors.New("cache build_unused_hours, temp_days and free_floor_gb cannot be negative")
+	if c := s.Cache; c.BuildUnusedHours < 0 || c.TempDays < 0 || c.FreeFloorGB < 0 || c.ClaudeHistoryDays < 0 || c.TaskTempWarnGB < 0 {
+		return nil, errors.New("cache build_unused_hours, temp_days, free_floor_gb, claude_history_days and task_temp_warn_gb cannot be negative")
 	}
 	return s.Cache, nil
 }

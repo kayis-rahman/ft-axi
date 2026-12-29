@@ -84,14 +84,14 @@ Check what you wait on from others (App Store reviews, scheduled workflow runs) 
 
 ## cache
 
-Keep the shared build caches at one location each and under their size caps. An hourly timer, launchd on a Mac and systemd on Linux, trims caches over their cap, oldest entries first. Where the settings file says so, a Mac's timer also deletes old build folders and temporary files and keeps space free on its drives.
+Keep the shared build caches at one location each and under their size caps. An hourly timer, launchd on a Mac and systemd on Linux, trims caches over their cap, oldest entries first. Where the settings file says so, a Mac's timer also deletes old build folders, temporary files and Claude history, keeps space free and warns of a large task temporary folder.
 
 - `ft-axi cache status [flags]`: show each managed cache, where it lives, its size and its cap
 - `ft-axi cache trim [flags]`: trim caches over their caps and delete what the settings file says is due (used by the hourly timer)
 - `ft-axi cache setup [flags]`: Linux: move each account's caches to the one shared location and link its default folders there (as root)
 - `ft-axi cache link [flags]`: Mac: make each tool's default cache folder a link to its one location, moving what it holds
 - `ft-axi cache install [flags]`: load the timer that runs trim every hour
-- `ft-axi cache notice`: Mac: print the low-space notices not printed before, and mark them printed
+- `ft-axi cache notice`: Mac: print the disk space notices not printed before, and mark them printed
 - `ft-axi cache uninstall`: remove the timer
 - `ft-axi cache plist`: print the launchd job, or on Linux the systemd units
 

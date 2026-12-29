@@ -41,7 +41,8 @@ func systemExpiry(now time.Time, caches []cachetrim.Cache) (*expiry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if set.BuildUnusedHours == 0 && set.TempDays == 0 && set.FreeFloorGB == 0 {
+	if set.BuildUnusedHours == 0 && set.TempDays == 0 && set.FreeFloorGB == 0 &&
+		set.ClaudeHistoryDays == 0 && set.TaskTempWarnGB == 0 {
 		return nil, nil
 	}
 	home, err := os.UserHomeDir()
@@ -59,18 +60,34 @@ func systemExpiry(now time.Time, caches []cachetrim.Cache) (*expiry, error) {
 	if isDir(set.ToolsDrive) {
 		drives = append(drives, cleanup.Drive{Root: set.ToolsDrive})
 	}
+	// Only where none is named: a named drive that is unplugged must not put its
+	// floor on the internal disk.
+	if set.WorkDrive == "" && set.ToolsDrive == "" {
+		drives = append(drives, cleanup.Drive{Root: home, Internal: true})
+	}
+	record := cleanup.TaskRecord(home)
+	options := cleanup.Options{
+		Now:       now,
+		Drives:    drives,
+		BuildIdle: time.Duration(set.BuildUnusedHours) * time.Hour,
+		TempAge:   time.Duration(set.TempDays) * 24 * time.Hour,
+		Floor:     int64(set.FreeFloorGB) * cachetrim.GiB,
+		Caches:    caches,
+		Finished:  func() (map[string]bool, error) { return cleanup.FinishedTasks(record) },
+		Use:       cleanup.ReadUse,
+		Free:      cleanup.FreeBytes,
+	}
+	if set.ClaudeHistoryDays > 0 {
+		options.History = filepath.Join(home, ".claude", "projects")
+		options.HistoryAge = time.Duration(set.ClaudeHistoryDays) * 24 * time.Hour
+	}
+	if set.TaskTempWarnGB > 0 {
+		options.TaskTemps = filepath.Join(filepath.Dir(record), "crewmates")
+		options.TempWarn = int64(set.TaskTempWarnGB) * cachetrim.GiB
+		options.TaskKeys = func() (map[string]string, error) { return cleanup.TaskKeys(record) }
+	}
 	return &expiry{
-		options: cleanup.Options{
-			Now:       now,
-			Drives:    drives,
-			BuildIdle: time.Duration(set.BuildUnusedHours) * time.Hour,
-			TempAge:   time.Duration(set.TempDays) * 24 * time.Hour,
-			Floor:     int64(set.FreeFloorGB) * cachetrim.GiB,
-			Caches:    caches,
-			Finished:  func() (map[string]bool, error) { return cleanup.FinishedTasks(cleanup.TaskRecord(home)) },
-			Use:       cleanup.ReadUse,
-			Free:      cleanup.FreeBytes,
-		},
+		options: options,
 		notices: notices,
 		notify: func(text string) error {
 			out, err := exec.Command("/usr/bin/osascript", "-e", notifyScript, text).CombinedOutput()
@@ -102,6 +119,13 @@ func runExpiry(out io.Writer, e *expiry, dryRun bool, busy func(cachetrim.Cache)
 		key = "would_expire"
 	}
 	d.Table(key, "nothing expired", []string{"why", "size", "path", "videos_archived"}, rows)
+	if len(report.Large) > 0 {
+		large := make([][]any, 0, len(report.Large))
+		for _, l := range report.Large {
+			large = append(large, []any{l.Task, cachetrim.Human(l.Size), axi.Tilde(l.Path)})
+		}
+		d.Table("large_task_temps", "", []string{"task", "size", "path"}, large)
+	}
 	if len(report.Kept) > 0 {
 		d.List("kept", report.Kept...)
 	}
@@ -124,10 +148,14 @@ func runExpiry(out io.Writer, e *expiry, dryRun bool, busy func(cachetrim.Cache)
 	if text != "" {
 		err = errors.Join(err, e.notify(text))
 	}
-	return errors.Join(runErr, err)
+	warnings, warnErr := cleanup.RecordLarge(e.notices, report, e.options.TempWarn, e.options.Now)
+	for _, w := range warnings {
+		err = errors.Join(err, e.notify(w))
+	}
+	return errors.Join(runErr, err, warnErr)
 }
 
-// notice prints the low-space notices not printed before.
+// notice prints the disk space notices not printed before.
 func notice(out io.Writer, file string) error {
 	list, err := cleanup.Untold(file)
 	if err != nil {
@@ -138,7 +166,7 @@ func notice(out io.Writer, file string) error {
 	for _, n := range list {
 		rows = append(rows, []any{n.Time.Format(time.RFC3339), n.Text})
 	}
-	d.Table("notices", "0 new low-space notices", []string{"time", "text"}, rows)
+	d.Table("notices", "0 new disk space notices", []string{"time", "text"}, rows)
 	_, err = io.WriteString(out, d.String())
 	return err
 }
