@@ -64,7 +64,10 @@ func (t *Tool) TestQueued(ctx context.Context, job TestJob, line LineRun, colab 
 	args = append(args, line.Admitted...)
 	args = append(append(args, "--claim", claim, "--"), job.Command...)
 	cmd := exec.Command(line.Program, args...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, t.Log, t.Log
+	// The line speaks on its error output. The command does not: Admitted gives it
+	// this process's output for both.
+	notices := &lineNotices{w: t.Log}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, t.Log, notices
 	cmd.WaitDelay = 10 * time.Second
 	started := time.Now()
 	if err := cmd.Start(); err != nil {
@@ -73,6 +76,7 @@ func (t *Tool) TestQueued(ctx context.Context, job TestJob, line LineRun, colab 
 	done := make(chan struct{})
 	go func() {
 		_ = cmd.Wait() // the exit status is read from cmd.ProcessState
+		notices.flush()
 		close(done)
 	}()
 	ended := func() bool {
@@ -163,8 +167,9 @@ func (t *Tool) TestQueued(ctx context.Context, job TestJob, line LineRun, colab 
 			return false
 		}
 		switched = true
-		t.logf("Colab has a runtime; taking the run out of the heavy-run line")
+		notices.leaving.Store(true)
 		leave()
+		t.logf("Colab has a runtime, so the run left the heavy-run line for Colab")
 		return true
 	}
 	job.LineWait = time.Since(started)
@@ -199,6 +204,10 @@ func Admitted(claim string, command []string) error {
 	path, err := exec.LookPath(command[0])
 	if err != nil {
 		return err
+	}
+	// The error output carries the line's own notices, which TestQueued filters.
+	if err := dupTo(1, 2); err != nil {
+		return fmt.Errorf("give the command its error output: %w", err)
 	}
 	return syscall.Exec(path, command, os.Environ())
 }
