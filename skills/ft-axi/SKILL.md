@@ -184,10 +184,19 @@ Run a test command in the heavy-run line, moving it to Colab when the line has n
 
 Build ft-axi from a checkout, sign it and install it.
 
-- `ft-axi install [flags]`: build ft-axi in its source checkout, sign it with the certificate "fleet-tools local signing", move it to ~/.local/bin/ft-axi and make the old tool names in ~/.local/bin and the checkout's bin links to it. It refuses to replace a signed install with a build of another identity. A Mac with no settings file gets the checkout's fleet/settings.json, where there is one
+- `ft-axi install [flags]`: build ft-axi in its source checkout, sign it with the certificate "fleet-tools local signing", move it to ~/.local/bin/ft-axi and make the old tool names in ~/.local/bin and the checkout's bin links to it. It refuses to replace a signed install with a build of another identity. A Mac with no settings file gets the checkout's fleet/settings.json, where there is one. It loads again every loaded launch agent that starts ft-axi, leaving one with a run under way for the update timer
 
 ## permit
 
 Make macOS ask to let the installed ft-axi use the work drive.
 
 - `ft-axi permit [flags]`: start a one-off launchd job that reads the drive as the installed ft-axi, so macOS asks whether ft-axi may use it. Run it with a person at this Mac's screen. It waits up to 5 minutes and exits 0 only when allowed
+
+## timer update
+
+Install newly merged ft-axi by itself: every ten minutes, when this computer is idle, bring a kept checkout up to the project's main and run the signed `ft-axi install` there.
+
+- `ft-axi timer update plan`: show the checkout the timer installs from and what it last did
+- `ft-axi timer update tick [flags]`: install main if it is newer than the installed build and the Mac is idle (used by the launch job)
+- `ft-axi timer update install`: run inside the kept checkout: load the launch job that runs tick every ten minutes. The installed ft-axi must already be signed
+- `ft-axi timer update uninstall`: remove the launch job

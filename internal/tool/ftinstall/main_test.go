@@ -5,114 +5,31 @@ package ftinstall
 // and nothing installed when the identity would change with each build or would
 // differ from the signed program already there.
 //
-// `security`, `openssl` and `codesign` are stand-ins (this test binary run by
-// their names) under a scratch HOME, so no keychain is touched. `go` is real
+// `security`, `openssl`, `codesign` and `launchctl` are the stand-ins of
+// internal/standin under a scratch HOME, so no keychain is touched. `go` is real
 // and builds a small program in place of ft-axi.
 
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kayis-rahman/ft-axi/internal/launchd"
+	"github.com/kayis-rahman/ft-axi/internal/reload"
+	"github.com/kayis-rahman/ft-axi/internal/standin"
 )
 
 const (
-	hash = "3F2A9C0B7D5E41A6B8C2D9E0F1A2B3C4D5E6F708"
-	// What `codesign -d -r-` printed for an ad hoc Go build.
-	adHocRequirement = `# designated => cdhash H"6b9dc1451480af0fdbb8f812354f13f4687bcf71"`
+	hash             = standin.Hash
+	adHocRequirement = standin.AdHocRequirement
 )
 
-func TestMain(m *testing.M) {
-	switch name := filepath.Base(os.Args[0]); name {
-	case "security", "openssl", "codesign":
-		os.Exit(standIn(name, os.Args[1:]))
-	}
-	os.Exit(m.Run())
-}
-
-// standIn keeps the keychain and the signature as files in $STANDIN.
-func standIn(name string, args []string) int {
-	state := os.Getenv("STANDIN")
-	has := func(file string) bool {
-		_, err := os.Stat(filepath.Join(state, file))
-		return err == nil
-	}
-	put := func(file, content string) {
-		if err := os.WriteFile(filepath.Join(state, file), []byte(content), 0o600); err != nil {
-			panic(err)
-		}
-	}
-	after := func(flag string) string { return args[slices.Index(args, flag)+1] }
-	log, err := os.OpenFile(filepath.Join(state, "calls"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Fprintln(log, name, strings.Join(args, " "))
-	log.Close()
-	switch {
-	case name == "openssl":
-		for _, flag := range []string{"-keyout", "-out"} {
-			if err := os.WriteFile(after(flag), []byte("stand-in"), 0o600); err != nil {
-				panic(err)
-			}
-		}
-	case name == "security" && args[0] == "find-identity":
-		if has("locked") {
-			fmt.Println("security: SecKeychainCopySettings: User interaction is not allowed.")
-			return 36
-		}
-		var identities []string
-		if has("key") && has("certificate") {
-			identities = append(identities, hash)
-		}
-		if has("second") {
-			identities = append(identities, strings.Repeat("A", 40))
-		}
-		fmt.Printf("\nPolicy: Code Signing\n  Matching identities\n")
-		for i, identity := range identities {
-			fmt.Printf("  %d) %s %q (CSSMERR_TP_NOT_TRUSTED)\n", i+1, identity, certificate)
-		}
-		fmt.Printf("     %d identities found\n\n  Valid identities only\n     0 valid identities found\n", len(identities))
-	case name == "security" && args[0] == "find-certificate":
-		if !has("certificate") {
-			fmt.Println("security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.")
-			return 44
-		}
-	case name == "security" && args[0] == "import":
-		if _, err := os.Stat(args[1]); err != nil {
-			return 1
-		}
-		put(map[string]string{"key.pem": "key", "cert.pem": "certificate"}[filepath.Base(args[1])], args[1])
-	case name == "codesign" && args[0] == "--force":
-		put("signer", after("--sign"))
-		put("identifier", after("--identifier"))
-	// The installed program is described by the "installed" file; without one
-	// it is unsigned, and codesign says so.
-	case name == "codesign" && args[0] == "-d" && filepath.Base(args[len(args)-1]) == "ft-axi":
-		requirement, err := os.ReadFile(filepath.Join(state, "installed"))
-		if err != nil {
-			fmt.Println(args[len(args)-1] + ": code object is not signed at all")
-			return 1
-		}
-		fmt.Println("Executable=" + args[len(args)-1])
-		fmt.Println(string(requirement))
-	case name == "codesign" && args[0] == "-d":
-		signer, _ := os.ReadFile(filepath.Join(state, "signer"))
-		id, _ := os.ReadFile(filepath.Join(state, "identifier"))
-		fmt.Println("Executable=" + args[len(args)-1])
-		if string(signer) == "-" || has("cdhash") {
-			fmt.Println(adHocRequirement)
-		} else {
-			fmt.Printf("designated => identifier \"%s\" and certificate leaf = H\"%s\"\n", id, strings.ToLower(string(signer)))
-		}
-	}
-	return 0
-}
+func TestMain(m *testing.M) { standin.Main(m) }
 
 type mac struct {
 	home, source, state string
@@ -130,26 +47,18 @@ func scratch(t *testing.T) mac {
 	if err != nil {
 		t.Fatal(err)
 	}
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := mac{home: filepath.Join(root, "home"), source: filepath.Join(root, "ft-axi"), state: filepath.Join(root, "state")}
 	standIns := filepath.Join(root, "stand-ins")
-	for _, dir := range []string{m.home, m.state, standIns, filepath.Join(m.source, "cmd", "ft-axi")} {
+	for _, dir := range []string{m.home, m.state, filepath.Join(m.source, "cmd", "ft-axi")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"security", "openssl", "codesign"} {
-		if err := os.Symlink(self, filepath.Join(standIns, name)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	standin.Install(t, standIns)
 	write(t, filepath.Join(m.source, "go.mod"), "module github.com/kayis-rahman/ft-axi\n\ngo 1.24.0\n")
 	write(t, filepath.Join(m.source, "cmd", "ft-axi", "main.go"), "package main\n\nfunc main() { println(\"new build\") }\n")
 	t.Setenv("HOME", m.home)
@@ -175,11 +84,7 @@ func (m mac) installed() string { return filepath.Join(m.home, ".local", "bin", 
 
 func (m mac) calls(t *testing.T) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(m.state, "calls"))
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	return slices.Collect(strings.Lines(string(data)))
+	return standin.Calls(t, m.state)
 }
 
 func (m mac) ran(t *testing.T, start string) []string {
@@ -352,12 +257,6 @@ func TestUnknownArgumentsDoNothing(t *testing.T) {
 	}
 }
 
-// signedRequirement is what `codesign -d -r-` prints for a program signed with
-// the certificate whose hash is given.
-func signedRequirement(leaf string) string {
-	return `designated => identifier "com.kayisrahman.ft-axi" and certificate leaf = H"` + strings.ToLower(leaf) + `"`
-}
-
 // Intent: ft-axi install refuses to replace a signed install with a different
 // identity, which would lose the permissions macOS keeps against it.
 func TestASignedInstallKeepsItsIdentity(t *testing.T) {
@@ -368,9 +267,9 @@ func TestASignedInstallKeepsItsIdentity(t *testing.T) {
 		args      []string
 		replaced  bool
 	}{
-		{"same identity", signedRequirement(hash), nil, true},
-		{"another certificate", signedRequirement(other), nil, false},
-		{"unsigned over signed", signedRequirement(hash), []string{"--unsigned"}, false},
+		{"same identity", standin.SignedRequirement(hash), nil, true},
+		{"another certificate", standin.SignedRequirement(other), nil, false},
+		{"unsigned over signed", standin.SignedRequirement(hash), []string{"--unsigned"}, false},
 		{"ad hoc before", adHocRequirement, nil, true},
 		{"ad hoc before, unsigned", adHocRequirement, []string{"--unsigned"}, true},
 	} {
@@ -450,5 +349,91 @@ func TestAnUnreadableSeedInstallsNothing(t *testing.T) {
 	}
 	if got, err := os.ReadFile(m.installed()); string(got) != "earlier build" {
 		t.Errorf("installed program is %q, %v", got, err)
+	}
+}
+
+// agent writes a launch agent that starts program, and loads it.
+func (m mac) agent(t *testing.T, label, program string) string {
+	t.Helper()
+	file := filepath.Join(m.home, "Library", "LaunchAgents", label+".plist")
+	write(t, file, launchd.PlistWords(label, filepath.Join(m.home, "log"), 300, []string{program, "tick"}))
+	write(t, filepath.Join(m.state, "loaded-"+label), "")
+	return file
+}
+
+// Intent, the user's ask for self-installing fleet tools: every loaded launch
+// timer still starts ft-axi after an install, which macOS may otherwise refuse
+// for an agent loaded before the program was replaced.
+func TestInstallLoadsAgainTheAgentsThatStartIt(t *testing.T) {
+	m := scratch(t)
+	write(t, filepath.Join(m.state, "key"), "")
+	write(t, filepath.Join(m.state, "certificate"), "")
+	write(t, m.installed(), "earlier build")
+	old := filepath.Join(filepath.Dir(m.installed()), "fm-sim")
+	if err := os.Symlink("ft-axi", old); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(m.home, "other")
+	write(t, other, "another program")
+	m.agent(t, "by-path", m.installed())
+	m.agent(t, "by-old-name", old)
+	m.agent(t, "other-program", other)
+	m.agent(t, "unloaded", m.installed())
+	if err := os.Remove(filepath.Join(m.state, "loaded-unloaded")); err != nil {
+		t.Fatal(err)
+	}
+	m.agent(t, "at-work", m.installed())
+	write(t, filepath.Join(m.state, "running-at-work"), "")
+
+	out, code := ftInstall()
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var loaded []string
+	for _, call := range m.ran(t, "launchctl bootstrap") {
+		loaded = append(loaded, strings.TrimSuffix(filepath.Base(strings.TrimSpace(call)), ".plist"))
+	}
+	slices.Sort(loaded)
+	if !slices.Equal(loaded, []string{"by-old-name", "by-path"}) {
+		t.Errorf("loaded again: %q\n%s", loaded, out)
+	}
+	for _, call := range m.ran(t, "launchctl bootout") {
+		if strings.HasSuffix(call, "/at-work\n") {
+			t.Errorf("unloaded an agent with a run under way: %q", call)
+		}
+	}
+	pending, err := reload.Pending()
+	if err != nil || len(pending) != 1 || pending[0].Label != "at-work" {
+		t.Errorf("left for later: %v, %v", pending, err)
+	}
+}
+
+// Intent: an agent that would not load is not forgotten, and the install says so.
+func TestARefusedAgentStaysToBeLoaded(t *testing.T) {
+	m := scratch(t)
+	write(t, m.installed(), "earlier build")
+	m.agent(t, "timer", m.installed())
+	write(t, filepath.Join(m.state, "refused-timer"), "")
+	out, code := ftInstall("--unsigned")
+	if code != 1 || !strings.Contains(out, "did not load again") {
+		t.Errorf("exit %d: %s", code, out)
+	}
+	if pending, err := reload.Pending(); err != nil || len(pending) != 1 {
+		t.Errorf("left for later: %v, %v", pending, err)
+	}
+}
+
+// Intent: two installs never replace the program and its agents at once.
+func TestASecondInstallWaitsItsTurn(t *testing.T) {
+	m := scratch(t)
+	unlock, err := reload.Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	write(t, m.installed(), "earlier build")
+	out, code := ftInstall("--unsigned")
+	if got, err := os.ReadFile(m.installed()); code != 1 || string(got) != "earlier build" {
+		t.Errorf("exit %d, installed %q, %v: %s", code, got, err, out)
 	}
 }

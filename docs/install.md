@@ -20,7 +20,7 @@ Nothing runs in the background until you run an `install` action of a timer or o
 
 **Update:** `git pull`, then install again the same way.
 
-**Remove:** run the `uninstall` action of each timer you loaded and `ft-axi cache uninstall`, then delete `~/.local/bin/ft-axi` and the `fm-*` links beside it that point to it. Settings, saved data and any cache folders linked elsewhere stay.
+**Remove:** run the `uninstall` action of each timer you loaded, `ft-axi timer update uninstall` among them, and `ft-axi cache uninstall`, then delete `~/.local/bin/ft-axi` and the `fm-*` links beside it that point to it. Settings, saved data and any cache folders linked elsewhere stay.
 
 ## Signed install
 
@@ -40,7 +40,9 @@ A permission given to earlier builds does not carry over to the first signed one
 
 ### After an update
 
-`go run ./cmd/ft-axi install` again. It builds the checkout, signs, checks that the designated requirement names no build hash, renames the new program into place, and makes the old names in `~/.local/bin` and the checkout's `bin` links to it. When any step before the rename fails, the earlier install stays. With no certificate it stops.
+The [update timer](update-timer.md) does this by itself for merged `main`. By hand, `go run ./cmd/ft-axi install` again. It builds the checkout, signs, checks that the designated requirement names no build hash, renames the new program into place, and makes the old names in `~/.local/bin` and the checkout's `bin` links to it. When any step before the rename fails, the earlier install stays. With no certificate it stops.
+
+An install also unloads and loads again each loaded launch agent that starts ft-axi, since macOS may refuse to start one loaded before the program was replaced. An agent with a run under way is left; the next install or the update timer loads it.
 
 It also stops when the installed program is signed and the new build would have another identity, or none (`--unsigned`), because macOS keeps permissions against the identity. To change it on purpose, remove `~/.local/bin/ft-axi` first and allow the permissions again.
 

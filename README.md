@@ -1,3 +1,4 @@
+| `ft-axi timer update` | installs newly merged ft-axi from a kept checkout while the Mac is idle |
 # ft-axi
 
 Command-line tools that help coding agents share one Mac, in Go, built into one program. Results and errors are [TOON](https://github.com/toon-format/toon) on stdout, following the [AXI](https://github.com/kunchenguid/axi) principles.
@@ -56,7 +57,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 
 - [Installing](docs/install.md) and [settings](docs/settings.md)
 - [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md)
-- Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md)
+- Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md)
 - [Programs left running from a build folder](docs/stop-folder.md)
 - [Contributing](CONTRIBUTING.md): report issues and send pull requests
 

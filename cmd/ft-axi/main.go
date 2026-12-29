@@ -34,6 +34,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftpermit"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftrelease"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fttest"
+	"github.com/kayis-rahman/ft-axi/internal/tool/ftupdate"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
 )
 
@@ -70,6 +71,7 @@ var tools = []tool{
 var own = []tool{
 	{"install", &ftinstall.Spec, func(args []string) { ftinstall.Main(args, oldNames()) }},
 	{"permit", &ftpermit.Spec, ftpermit.Main},
+	{"timer update", &ftupdate.Spec, func(args []string) { ftupdate.Main(args, oldNames()) }},
 }
 
 const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers and CI checks. Cache trimming also runs on Linux."
