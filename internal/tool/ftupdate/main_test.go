@@ -258,6 +258,7 @@ func TestTickWaitsForAnIdleMac(t *testing.T) {
 		{"CI job", processes{all: []cijob.Proc{{PID: 7, Command: "/Users/x/actions-runner/bin/Runner.Worker spawnclient 1 2"}}}, "a CI job is running"},
 		{"a timer's run", processes{programs: []process{{8, "/Users/x/.local/bin/ft-axi"}}}, "ft-axi is running"},
 		{"an old name's run", processes{programs: []process{{9, "/Users/x/Library/Application Support/kept/bin/fm-sim"}}}, "fm-sim is running"},
+		{"a job beside a chat server", processes{all: []cijob.Proc{{PID: 8, Command: "/Users/x/.local/bin/ft-axi colab video a fox chat --web"}}, programs: []process{{8, "/Users/x/.local/bin/ft-axi"}}}, "ft-axi is running"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := scratch(t)
@@ -276,6 +277,60 @@ func TestTickWaitsForAnIdleMac(t *testing.T) {
 				t.Errorf("once idle: exit %d: %s", code, out)
 			}
 		})
+	}
+}
+
+// A chat server stays up until someone stops it, so it must not hold updates
+// back.
+func TestAChatServerDoesNotKeepTheMacBusy(t *testing.T) {
+	for _, command := range []string{
+		// As `colab up --api` starts it, and as a person starts one.
+		"/Users/x/.local/bin/ft-axi colab chat --api 8474 --owner k --max-units 5 --idle 30m0s",
+		"/Users/x/.local/bin/fm-colab-gpu chat --owner k --web=8475",
+	} {
+		m := scratch(t)
+		merged := commit(t, m.merged, "two")
+		program, _, _ := strings.Cut(command, " ")
+		m.processes = processes{all: []cijob.Proc{{PID: 8, Command: command}}, programs: []process{{8, program}}}
+		if out, code := m.tick(); code != 0 || m.revision() != merged {
+			t.Errorf("beside %s: exit %d: %s", command, code, out)
+		}
+	}
+}
+
+// Updates must not stop for good with only a log line.
+func TestABuildThatWaitedADayIsNotified(t *testing.T) {
+	m := scratch(t)
+	commit(t, m.merged, "two")
+	m.processes = processes{programs: []process{{8, "/Users/x/.local/bin/ft-axi"}}}
+	m.tick()
+	m.clock = m.clock.Add(23 * time.Hour)
+	// A newer merge does not start the day over.
+	commit(t, m.merged, "three")
+	m.tick()
+	if len(m.notices) != 0 {
+		t.Errorf("told within a day: %q", m.notices)
+	}
+	m.clock = m.clock.Add(2 * time.Hour)
+	m.tick()
+	m.tick()
+	if len(m.notices) != 1 || !strings.Contains(m.notices[0], "waited a day to install: ft-axi is running") {
+		t.Errorf("notices: %q", m.notices)
+	}
+	// Once installed, the next wait has its own day.
+	busy := m.processes
+	m.processes = processes{}
+	m.tick()
+	m.processes = busy
+	commit(t, m.merged, "four")
+	m.tick()
+	if len(m.notices) != 1 {
+		t.Errorf("told at the start of a new wait: %q", m.notices)
+	}
+	m.clock = m.clock.Add(25 * time.Hour)
+	m.tick()
+	if len(m.notices) != 2 {
+		t.Errorf("the new wait after a day: %q", m.notices)
 	}
 }
 
@@ -318,6 +373,38 @@ func TestDryRunChangesNothing(t *testing.T) {
 	}
 	if m.revision() != before || m.head() != head || len(m.ran("codesign --force")) != 0 {
 		t.Error("a dry run changed something")
+	}
+}
+
+// A dry run stops where the job would, and keeps that to itself.
+func TestDryRunSaysWhatHoldsTheJob(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		set   func(m *mac)
+		wants string
+	}{
+		{"busy", func(m *mac) { m.processes = processes{programs: []process{{8, m.installed()}}} }, "would wait to install"},
+		{"unmerged commit", func(m *mac) { commit(m.t, m.kept, "unmerged") }, "commits that main does not"},
+		{"unsigned install", func(m *mac) { write(m.t, filepath.Join(m.state, "installed"), standin.AdHocRequirement) }, "not signed"},
+		{"a failed install", func(m *mac) {
+			write(m.t, filepath.Join(m.state, "locked"), "")
+			m.tick()
+			m.notices = nil
+		}, "not trying"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := scratch(t)
+			commit(t, m.merged, "two")
+			c.set(m)
+			for range 2 {
+				if out, code := m.tick("--dry-run"); code != 0 || !strings.Contains(out, c.wants) || strings.Contains(out, "would install") {
+					t.Errorf("exit %d: %s", code, out)
+				}
+			}
+			if len(m.notices) != 0 {
+				t.Errorf("a dry run notified: %q", m.notices)
+			}
+		})
 	}
 }
 

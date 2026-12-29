@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,7 +96,7 @@ func TestOldNamesAndAreasReachTheSameTool(t *testing.T) {
 func TestEveryCommandRefusesAnUnknownFlag(t *testing.T) {
 	dir := build(t)
 	before := listing(t, dir)
-	for _, c := range tools {
+	for _, c := range slices.Concat(tools, late) {
 		for _, command := range c.spec.Commands {
 			args := append(strings.Fields(c.area), strings.Fields(command.Name)...)
 			args = append(args, "--no-such-flag")
@@ -145,18 +146,23 @@ func TestTheHomeViewReadsThisMacAndChangesNothing(t *testing.T) {
 		"nightly_timer:\n  installed: false\n",
 		"stores_timer:\n  installed: false\n",
 		"testlab_timer:\n  installed: false\n",
+		"update_timer:\n  installed: false\n",
 		"flow_credits: 0 recorded\n",
-		"areas[18]{area,old_name}:\n  sim,fm-sim\n",
+		"areas[19]{area,old_name}:\n  sim,fm-sim\n",
 		"cache,fm-cache\n",
 		"  flow walk,none\n",
 		"  flow,none\n",
 		"  release,none\n",
 		"  ci,none\n",
 		"  test,none\n",
+		"  timer update,none\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
+	}
+	if help, _ := run(t, dir, "ft-axi", "", "--help"); !strings.Contains(help, "\n  timer update   none\n") {
+		t.Errorf("the help does not list the update timer:\n%s", help)
 	}
 	if after := listing(t, dir); after != before {
 		t.Errorf("the home view changed the home folder:\n%s\nfrom\n%s", after, before)

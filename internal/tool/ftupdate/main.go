@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,7 +39,8 @@ const (
 	// A build that failed is tried again only this much later, so that a cause
 	// that needs a person, such as a keychain window, is not raised all day.
 	retryAfter = 24 * time.Hour
-	mainRef    = "refs/ft-axi/main"
+	// A Mac busy this long may never be idle, so its owner is told.
+	tellWaitingAfter = 24 * time.Hour
 	// A launch job's PATH holds neither Go nor Homebrew.
 	toolFolders = "/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin"
 )
@@ -66,6 +68,10 @@ type state struct {
 	Said     string    `json:"said,omitempty"`
 	Failed   string    `json:"failed,omitempty"`
 	FailedAt time.Time `json:"failed_at,omitzero"`
+	// Since when a newer build has waited for the Mac to be idle, and whether
+	// the owner was told.
+	WaitingSince time.Time `json:"waiting_since,omitzero"`
+	ToldWaiting  bool      `json:"told_waiting,omitempty"`
 }
 
 func stateFile() (string, error) {
@@ -357,22 +363,35 @@ func parsePrograms(listing string) []process {
 	return programs
 }
 
+// A chat server stays up until someone stops it, and replacing the program
+// leaves a running one as it is, so it must not hold updates back for good.
+var chatServer = regexp.MustCompile(`(^|/)(ft-axi colab|fm-colab-gpu) chat (.* )?--?(api|web)([ =]|$)`)
+
 // busy says why this Mac is not idle, or "". Idle means no CI job and no ft-axi
 // tool at work: unloading a timer would kill its run. fm-guard is the hook that
-// answers in milliseconds before each shell command, so it does not count.
+// answers in milliseconds before each shell command, and a chat server only
+// serves, so neither counts.
 func busy(p processes, names []string, self int) string {
 	if len(cijob.Jobs(p.all, self)) > 0 {
 		return "a CI job is running"
 	}
+	serving := map[int]bool{}
+	for _, proc := range p.all {
+		if chatServer.MatchString(proc.Command) {
+			serving[proc.PID] = true
+		}
+	}
 	for _, process := range p.programs {
 		name := filepath.Base(process.path)
-		if process.pid != self && name != "fm-guard" && (name == invocation.Program || slices.Contains(names, name)) {
+		if process.pid != self && !serving[process.pid] && name != "fm-guard" && (name == invocation.Program || slices.Contains(names, name)) {
 			return name + " is running"
 		}
 	}
 	return ""
 }
 
+// tick is one run of the job. A dry run takes every step that only reads and
+// says what the rest would do.
 func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.Writer) error {
 	s, err := loadState()
 	if err != nil {
@@ -391,6 +410,18 @@ func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.W
 	if err != nil {
 		return err
 	}
+	save := func() error {
+		if dryRun {
+			return nil
+		}
+		return s.save()
+	}
+	tell := func(text string) error {
+		if dryRun {
+			return nil
+		}
+		return notify(text)
+	}
 	// say logs what changed since the last tick, not the same line all day.
 	say := func(line string) error {
 		if line == s.Said && !dryRun {
@@ -398,85 +429,112 @@ func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.W
 		}
 		s.Said = line
 		fmt.Fprintln(out, now().Format(time.RFC3339), line)
-		if dryRun {
+		return save()
+	}
+	// settled ends a wait: nothing newer is waiting for an idle Mac any more.
+	settled := func(line string) error {
+		s.WaitingSince, s.ToldWaiting = time.Time{}, false
+		return errors.Join(say(line), save())
+	}
+	stop := func(h hold) error {
+		if h.Error() == s.Said && !dryRun {
 			return nil
 		}
-		return s.save()
+		return errors.Join(settled(h.Error()), tell(h.Error()))
 	}
-	if dryRun {
-		return dryTick(ctx, dir, program, names, say)
-	}
-	unlock, err := reload.Lock()
-	if errors.Is(err, reload.ErrLocked) {
-		return say(err.Error())
-	}
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	// Runs on every way out, so that this job's own reload is never left over.
-	defer func() {
-		if err := spawnReload(out); err != nil {
-			fmt.Fprintln(out, now().Format(time.RFC3339), "error:", err)
+	if !dryRun {
+		unlock, err := reload.Lock()
+		if errors.Is(err, reload.ErrLocked) {
+			return say(err.Error())
 		}
-	}()
-	// Agents an earlier install had to leave. One that will not load must not
-	// keep newer builds, which may be its fix, from being installed.
-	if _, _, err := reload.All(ctx); err != nil {
-		fmt.Fprintln(out, now().Format(time.RFC3339), "error:", err)
-	}
-
-	stop := func(err error) error {
-		var h hold
-		if !errors.As(err, &h) {
+		if err != nil {
 			return err
 		}
-		if h.Error() == s.Said {
-			return nil
+		defer unlock()
+		// Runs on every way out, so that this job's own reload is never left over.
+		defer func() {
+			if err := spawnReload(out); err != nil {
+				fmt.Fprintln(out, now().Format(time.RFC3339), "error:", err)
+			}
+		}()
+		// Agents an earlier install had to leave. One that will not load must not
+		// keep newer builds, which may be its fix, from being installed.
+		if _, _, err := reload.All(ctx); err != nil {
+			fmt.Fprintln(out, now().Format(time.RFC3339), "error:", err)
 		}
-		return errors.Join(say(h.Error()), notify(h.Error()))
 	}
+
 	if err := ready(ctx, dir); err != nil {
-		return stop(err)
+		var h hold
+		if errors.As(err, &h) {
+			return stop(h)
+		}
+		return err
 	}
 	url, err := sourceURL(dir)
 	if err != nil {
 		return err
 	}
-	if _, err := git(ctx, dir, "fetch", "--quiet", "--no-tags", url, "+refs/heads/main:"+mainRef); err != nil {
+	// No ref or FETCH_HEAD is written: a fetch only adds the commits to compare.
+	listed, err := git(ctx, dir, "ls-remote", url, "refs/heads/main")
+	if err == nil && listed == "" {
+		err = errors.New("it has no main branch")
+	}
+	if err == nil {
+		_, err = git(ctx, dir, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", url, "refs/heads/main")
+	}
+	if err != nil {
 		return say("cannot read main: " + err.Error())
 	}
-	merged, err := git(ctx, dir, "rev-parse", mainRef)
-	if err != nil {
-		return err
-	}
+	merged := strings.Fields(listed)[0]
 	if _, err := git(ctx, dir, "merge-base", "--is-ancestor", "HEAD", merged); err != nil {
-		return stop(hold("the checkout holds commits that main does not"))
+		return stop("the checkout holds commits that main does not")
 	}
 	revision, modified := build(program)
 	if revision == merged && !modified {
-		return say("up to date at " + short(merged))
+		return settled("up to date at " + short(merged))
 	}
 	// A hand-installed branch build may hold work a person still wants.
 	if _, err := git(ctx, dir, "merge-base", "--is-ancestor", revision, merged); err != nil || modified {
-		return stop(hold("the installed build holds work that main does not; install main by hand once"))
+		return stop("the installed build holds work that main does not; install main by hand once")
 	}
 	signed, err := ftinstall.Signed(ctx, program)
 	if err != nil {
 		return err
 	}
 	if !signed {
-		return stop(hold("the installed ft-axi is not signed"))
+		return stop("the installed ft-axi is not signed")
 	}
 	if s.Failed == merged && now().Sub(s.FailedAt) < retryAfter {
-		return nil
+		// The job keeps the reason it already logged; only a dry run has to say why.
+		if !dryRun {
+			return nil
+		}
+		return say("not trying " + short(merged) + " again until a day after it failed")
 	}
 	p, err := read(ctx)
 	if err != nil {
 		return err
 	}
 	if why := busy(p, names, os.Getpid()); why != "" {
-		return say("waiting to install " + short(merged) + ": " + why)
+		if s.WaitingSince.IsZero() {
+			s.WaitingSince = now()
+		}
+		prefix := "waiting to install "
+		if dryRun {
+			prefix = "would wait to install "
+		}
+		if err := say(prefix + short(merged) + ": " + why); err != nil {
+			return err
+		}
+		if s.ToldWaiting || now().Sub(s.WaitingSince) < tellWaitingAfter {
+			return nil
+		}
+		s.ToldWaiting = true
+		return errors.Join(tell("a newer ft-axi has waited a day to install: "+why), save())
+	}
+	if dryRun {
+		return say("would install " + short(merged))
 	}
 	if _, err := git(ctx, dir, "merge", "--ff-only", "--quiet", merged); err != nil {
 		return err
@@ -486,39 +544,10 @@ func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.W
 	if err := ftinstall.Install(limited, dir, names, out); err != nil {
 		s.Failed, s.FailedAt = merged, now()
 		text := "installing " + short(merged) + " failed: " + err.Error()
-		return errors.Join(err, say(text), notify(text))
+		return errors.Join(err, settled(text), tell(text))
 	}
 	s.Failed, s.FailedAt = "", time.Time{}
-	return say("installed " + short(merged))
-}
-
-func dryTick(ctx context.Context, dir, program string, names []string, say func(string) error) error {
-	if err := ready(ctx, dir); err != nil {
-		return say(err.Error())
-	}
-	url, err := sourceURL(dir)
-	if err != nil {
-		return err
-	}
-	listing, err := git(ctx, dir, "ls-remote", url, "refs/heads/main")
-	if err != nil {
-		return err
-	}
-	merged, _, _ := strings.Cut(listing, "\t")
-	if merged == "" {
-		return errors.New("main was not found at " + url)
-	}
-	if revision, modified := build(program); revision == merged && !modified {
-		return say("up to date at " + short(merged))
-	}
-	p, err := read(ctx)
-	if err != nil {
-		return err
-	}
-	if why := busy(p, names, os.Getpid()); why != "" {
-		return say("would wait to install " + short(merged) + ": " + why)
-	}
-	return say("would install " + short(merged))
+	return settled("installed " + short(merged))
 }
 
 // spawnReload starts a helper that loads this job again after it exits, when
