@@ -355,7 +355,7 @@ func TestAWaitingKeychainWindowEndsTheInstall(t *testing.T) {
 	installLimit = 8 * time.Second
 	before := m.revision()
 	out, code := m.tick()
-	if code != 1 || !strings.Contains(out, "codesign") || m.revision() != before || len(m.notices) != 1 {
+	if code != 1 || !strings.Contains(out, "codesign --force: signal: killed") || m.revision() != before || len(m.notices) != 1 {
 		t.Errorf("exit %d, %q: %s", code, m.notices, out)
 	}
 }

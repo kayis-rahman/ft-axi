@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -118,8 +119,7 @@ func run(name string, args []string) int {
 	case name == "codesign" && args[0] == "--force":
 		// A keychain window that nobody answers holds codesign until it is killed.
 		if has("prompt") {
-			os.Stdin.Read(make([]byte, 1))
-			select {}
+			time.Sleep(time.Hour)
 		}
 		put("signer", after("--sign"))
 		put("identifier", after("--identifier"))
