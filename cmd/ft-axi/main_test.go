@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -224,6 +225,11 @@ func TestTheSkillFileIsCurrent(t *testing.T) {
 // A launch agent runs `<program> tick`, so the program it records has to reach
 // the same timer again.
 func TestATimersLaunchAgentRunsThatTimerAgain(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		// Linux reports a linked program by the file the link names, so an old
+		// name would be recorded as ft-axi.
+		t.Skip("launch agents are macOS only")
+	}
 	dir := build(t)
 	for _, c := range []struct {
 		name string

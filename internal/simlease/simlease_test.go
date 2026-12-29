@@ -552,6 +552,9 @@ func TestAnUnreadableTicketFailsNoOtherRun(t *testing.T) {
 		"cannot be opened": func(path string) error { return os.Chmod(path, 0) },
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "cannot be opened" && os.Geteuid() == 0 {
+				t.Skip("root opens a file whatever its mode")
+			}
 			m, dir := newMac(t), t.TempDir()
 			_, bad := waitingTicket(t, dir, `{"urgent":false,"since":1,"device":"iPhone 18 Pro","command":"true"}`)
 			if err := spoil(bad); err != nil {

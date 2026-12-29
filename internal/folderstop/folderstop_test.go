@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 	"time"
@@ -48,6 +49,13 @@ func exited(c <-chan struct{}) bool {
 	}
 }
 
+func macOnly(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("fm-stop-folder reads open files with macOS's /usr/sbin/lsof")
+	}
+}
+
 func folder(t *testing.T, names ...string) string {
 	t.Helper()
 	dir := filepath.Join(append([]string{t.TempDir()}, names...)...)
@@ -57,7 +65,10 @@ func folder(t *testing.T, names ...string) string {
 	return dir
 }
 
+// Intent: docs/stop-folder.md: a task's stop ends what runs from its folder and
+// nothing of a neighbouring folder.
 func TestStopEndsOnlyWhatRunsFromTheFolder(t *testing.T) {
+	macOnly(t)
 	task := folder(t, "BuildCache", "task1")
 	site := filepath.Join(task, "site")
 	neighbour := filepath.Join(filepath.Dir(task), "task10")
@@ -97,7 +108,9 @@ func TestStopEndsOnlyWhatRunsFromTheFolder(t *testing.T) {
 	}
 }
 
+// Intent: docs/stop-folder.md: a program is still ended after its folder is gone.
 func TestStopReachesAProgramWhoseFolderWasDeleted(t *testing.T) {
+	macOnly(t)
 	// The real path, since a folder that is gone can no longer be resolved.
 	root, err := filepath.EvalSymlinks(folder(t, "BuildCache"))
 	if err != nil {
@@ -156,7 +169,10 @@ func hold(t *testing.T, exe, dir, file string) <-chan struct{} {
 	return detach(t, cmd, dir)
 }
 
+// Intent: docs/stop-folder.md: an installed app that only holds a file open in
+// the folder is left running and named.
 func TestStopLeavesAnInstalledAppThatOnlyHoldsAFile(t *testing.T) {
+	macOnly(t)
 	// lsof names real paths, and the temporary folder is reached through a link.
 	root, err := filepath.EvalSymlinks(folder(t))
 	if err != nil {

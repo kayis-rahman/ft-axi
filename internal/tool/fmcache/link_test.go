@@ -3,6 +3,7 @@ package fmcache
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -14,6 +15,9 @@ import (
 // location that every shell, runner and task uses). A mistyped dry run changes
 // nothing.
 func TestStatusNamesAnUnlinkedFolderUntilLinkFixesIt(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("link is for a Mac: it moves folders with ditto")
+	}
 	t.Setenv("HOME", t.TempDir())
 	root := t.TempDir()
 	used := filepath.Join(root, "Caches/pip")
