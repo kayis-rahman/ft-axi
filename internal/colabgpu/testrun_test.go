@@ -9,12 +9,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -118,6 +120,168 @@ func stopped(t *testing.T, log string) int {
 
 func runTests(tool *Tool, c Checkout) error {
 	return tool.Test(context.Background(), testConfig(), TestJob{Checkout: c, Command: []string{"go", "test", "./..."}, Timeout: time.Minute})
+}
+
+// records reads the run record, and fails on a line that holds anything from
+// the command, the run's output or the working copy.
+func records(t *testing.T, tool *Tool) []testRecord {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(tool.Ledger), "test-runs.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"go test", "example.com/pkg", "SECRET", ".env", "code.go", os.TempDir()} {
+		if strings.Contains(string(raw), strings.TrimSuffix(text, "/")) {
+			t.Errorf("the run record holds %q:\n%s", text, raw)
+		}
+	}
+	var all []testRecord
+	for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+		var r testRecord
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatalf("%v: %s", err, line)
+		}
+		all = append(all, r)
+	}
+	return all
+}
+
+// told is what a record says of its call, without the times.
+func told(r testRecord) string {
+	exit := "none"
+	if r.Exit != nil {
+		exit = strconv.Itoa(*r.Exit)
+	}
+	return fmt.Sprintf("%s %s account=%q reused=%t exit=%s refused=%q failed=%q", r.Repo, r.Owner, r.Account, r.Reused, exit, r.Refused, r.Failed)
+}
+
+// Intent (record every Colab test run for a week's measurement): each call
+// appends one line with its time, repository, owner, account, waiting and
+// running seconds, exit status and whether the runtime was reused.
+func TestEveryRunIsRecorded(t *testing.T) {
+	tool, _, _ := testTool(t)
+	c := checkout(t, "example/game")
+	// Each wait is just over a second, so whole seconds can show it.
+	for _, env := range []string{"FAKE_COLAB_GRANT", "FAKE_COLAB_RUN"} {
+		t.Setenv(env, filepath.Join(t.TempDir(), "go"))
+	}
+	go func() {
+		for _, env := range []string{"FAKE_COLAB_GRANT", "FAKE_COLAB_RUN"} {
+			time.Sleep(1200 * time.Millisecond)
+			_ = os.WriteFile(os.Getenv(env), nil, 0o600)
+		}
+	}()
+	before := time.Now()
+	if err := runTests(tool, c); err != nil {
+		t.Fatal(err)
+	}
+	tool.Owner = "DEMO-289"
+	t.Setenv("FAKE_TEST_EXIT", "3")
+	if err := runTests(tool, c); err == nil {
+		t.Fatal("a failing test command passed")
+	}
+	all := records(t, tool)
+	want := []string{
+		`example/game demo-288 account="2" reused=false exit=0 refused="" failed=""`,
+		`example/game demo-289 account="2" reused=true exit=3 refused="" failed="tests failed"`,
+	}
+	if len(all) != len(want) {
+		t.Fatalf("%d lines, want %d: %+v", len(all), len(want), all)
+	}
+	for i, r := range all {
+		if got := told(r); got != want[i] {
+			t.Errorf("line %d: %s, want %s", i+1, got, want[i])
+		}
+	}
+	if r := all[0]; r.Queue < 1 || r.Run < 1 || r.Time.Before(before) || r.Time.After(before.Add(time.Second)) {
+		t.Errorf("first run waited %d s and ran %d s from %s, want at least 1 s each from %s", r.Queue, r.Run, r.Time, before)
+	}
+}
+
+// Intent: the same measurement counts refusals and failures, each with why.
+func TestRefusalsAndFailuresAreRecordedWithTheirReason(t *testing.T) {
+	refusedLine := func(repo, why string) string {
+		return fmt.Sprintf(`%s demo-288 account="" reused=false exit=none refused=%q failed=""`, repo, why)
+	}
+	failedLine := func(account, exit, why string) string {
+		return fmt.Sprintf(`example/game demo-288 account=%q reused=false exit=%s refused="" failed=%q`, account, exit, why)
+	}
+	for _, tc := range []struct {
+		name, repo, want string
+		arrange          func(*testing.T, *Tool)
+	}{
+		{"unlisted repository", "example/other", refusedLine("example/other", "repository not on the settings list"), nil},
+		{"monthly cap", "example/game", refusedLine("example/game", "monthly unit cap reached"), func(t *testing.T, tool *Tool) {
+			// 31 full days of one runtime a day ago is far past 30 units at 0.08 an hour.
+			var all []rental
+			for range 400 {
+				all = append(all, rental{Start: time.Now(), End: time.Now().Add(time.Hour)})
+			}
+			raw, err := json.Marshal(all)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(tool.Ledger, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"account floor", "example/game", refusedLine("example/game", "account 2 at its floor or balance unreadable"), func(t *testing.T, tool *Tool) {
+			tool.Account = "2"
+			t.Setenv("FAKE_COLAB_BALANCE2", "25.00")
+		}},
+		{"no exit status", "example/game", failedLine("2", "none", "no exit status reported"), func(t *testing.T, _ *Tool) {
+			t.Setenv("FAKE_TEST_EXIT", "none")
+		}},
+		{"setup", "example/game", failedLine("2", "1", "setup failed"), func(t *testing.T, _ *Tool) {
+			t.Setenv("FAKE_TEST_EXIT", "1")
+			t.Setenv("FAKE_TEST_STAGE", "setup")
+		}},
+		{"lost link", "example/game", failedLine("2", "0", "connection lost"), func(t *testing.T, _ *Tool) {
+			t.Setenv("FAKE_COLAB_EXEC", "lost")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tool, _, _ := testTool(t)
+			if tc.arrange != nil {
+				tc.arrange(t, tool)
+			}
+			if err := runTests(tool, checkout(t, tc.repo)); err == nil {
+				t.Fatal("the run passed")
+			}
+			all := records(t, tool)
+			if len(all) != 1 || told(all[0]) != tc.want {
+				t.Errorf("recorded %+v, want one line: %s", all, tc.want)
+			}
+		})
+	}
+}
+
+func TestRunPastItsTimeLimitIsRecorded(t *testing.T) {
+	tool, _, _ := testTool(t)
+	t.Setenv("FAKE_COLAB_RUN", filepath.Join(t.TempDir(), "never"))
+	err := tool.Test(context.Background(), testConfig(), TestJob{Checkout: checkout(t, "example/game"), Command: []string{"true"}, Timeout: time.Second})
+	if err == nil {
+		t.Fatal("the run passed")
+	}
+	if all := records(t, tool); len(all) != 1 || all[0].Failed != "passed --timeout" || all[0].Run < 1 {
+		t.Errorf("recorded %+v", all)
+	}
+}
+
+// Giving up while Colab grants nothing is where a long wait ends, so the wait
+// must be in the line.
+func TestGivingUpOnARuntimeRecordsTheWait(t *testing.T) {
+	tool, _, _ := testTool(t)
+	t.Setenv("FAKE_COLAB_FULL", "CPU")
+	c := checkout(t, "example/game")
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(1200*time.Millisecond, cancel)
+	if err := tool.Test(ctx, testConfig(), TestJob{Checkout: c, Command: []string{"true"}}); err == nil {
+		t.Fatal("the run passed")
+	}
+	if all := records(t, tool); len(all) != 1 || all[0].Failed != "interrupted" || all[0].Queue < 1 || all[0].Account != "" {
+		t.Errorf("recorded %+v", all)
+	}
 }
 
 func TestPackSendsTrackedAndNewFilesAndNoSecrets(t *testing.T) {

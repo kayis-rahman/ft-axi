@@ -26,6 +26,10 @@ const LineWait = 30 * time.Minute
 // started it meanwhile.
 const claimPoll = 100 * time.Millisecond
 
+// errLineHasIt cancels an ask to Colab for a run the line has started or
+// dropped, which the run record must not read as an interrupted run.
+var errLineHasIt = errors.New("the heavy-run line has the run")
+
 // LineRun is a turn in the heavy-run line.
 type LineRun struct {
 	Program    string // the line's command
@@ -125,13 +129,14 @@ func (t *Tool) TestQueued(ctx context.Context, job TestJob, line LineRun, colab 
 	}
 	cfg, checkout, err := colab()
 	if err != nil {
+		t.RecordRefusal("", "no usable colab_test settings or git working copy")
 		return stay(err)
 	}
 	job.Checkout = checkout
 
 	t.logf("still waiting in the line after %s; asking Colab, and keeping the place in line until it has a runtime", short(line.After))
-	colabCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	colabCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	stop, watched := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(watched)
@@ -147,7 +152,7 @@ func (t *Tool) TestQueued(ctx context.Context, job TestJob, line LineRun, colab 
 			}
 			break
 		}
-		cancel()
+		cancel(errLineHasIt)
 	}()
 	unwatch := sync.OnceFunc(func() { close(stop); <-watched })
 	defer unwatch()

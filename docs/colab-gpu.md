@@ -96,6 +96,11 @@ A pass on Linux replaces no check a project requires on a Mac or on its pull req
 The command never runs the tests on this Mac. When it refuses or fails, declare the run in the heavy-run line yourself.
 The result names the exit status and a log file of the whole output; the newest 20 logs are kept.
 
+Every `colab test` call, refused and failed ones too, and every `test run` that comes to ask Colab, also adds one line of JSON to `test-runs.jsonl` beside the units ledger (`~/.cache/fm-colab-gpu` unless `FM_COLAB_GPU_STATE` says otherwise), which is never trimmed.
+It holds `time`, `repo`, `owner`, `account`, `line_wait_seconds` (the wait in the heavy-run line before `test run` asked, else 0), `queue_seconds` (asking for and waiting on a runtime), `run_seconds` (sending, setup and tests), `exit` (the command's status, `null` when none was reported), `reused`, and `refused` or `failed` with a reason from a fixed list.
+It holds no command, output or file text.
+A wrong command line, `warm`, `status`, `stop` and a killed process add no line.
+
 One runtime stays warm for 15 idle minutes and every owner shares it, with its downloaded tools; a second is rented only while the first is busy.
 A failing test leaves the runtime warm. A lost connection, a run past `--timeout` (2 hours), Ctrl-C or a run that reports no exit status stops it.
 When Colab grants none, the run asks again every minute.
