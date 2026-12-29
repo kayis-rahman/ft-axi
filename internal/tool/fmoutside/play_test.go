@@ -93,6 +93,8 @@ func withPlay(t *testing.T) (fixture, *web, string) {
 			w.status[releasesURL(pkg, track)] = http.StatusNoContent
 		}
 		w.body[reportsURL(pkg)] = captured(t, "play-reports-none.json")
+		w.body[installsURL(pkg)] = captured(t, "play-reports-none.json")
+		w.body[visitorsURL(pkg)] = captured(t, "play-reports-none.json")
 	}
 	return f, w, secret
 }
@@ -217,8 +219,8 @@ func TestSavePlayOnlyReads(t *testing.T) {
 			t.Errorf("%s %s is not an authorized read", r.Method, r.URL)
 		}
 	}
-	// Three apps: four tracks and one report list each, and two reports.
-	if tokens != 1 || reads != 17 {
+	// Three apps: four tracks and three report lists each, and two reports.
+	if tokens != 1 || reads != 23 {
 		t.Errorf("%d tokens and %d reads", tokens, reads)
 	}
 }

@@ -228,6 +228,9 @@ func (t timer) tick(out io.Writer, dryRun bool) error {
 		if v := l.Versions; v != nil && v.State == "unread" {
 			unread(l.App, l.Store, "versions", v.Why)
 		}
+		if n := l.Numbers; n != nil && n.State == "unread" {
+			unread(l.App, l.Store, "numbers", n.Why)
+		}
 		for _, s := range l.Sources {
 			if s.State == "unread" {
 				unread(l.App, l.Store, s.Source, s.Why)

@@ -1,7 +1,6 @@
 package outside
 
 import (
-	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -9,8 +8,6 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/binary"
-	"encoding/csv"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -24,7 +21,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 )
 
 // Google Play is read with a service account key. Every request but the token
@@ -161,10 +157,10 @@ func googleMessage(body []byte) string {
 	return ""
 }
 
-// playSources reads those of a listing's releases, reviews and versions that
-// want picks; versions is nil when not picked. pending names the releases that
-// are not yet out, such as "production IN_REVIEW".
-func playSources(ctx context.Context, access PlayAccess, pkg string, token func() playToken, want pick) (sources []Source, pending string, versions *Versions) {
+// playSources reads those of a listing's releases, reviews, versions and numbers
+// that want picks; versions and numbers are nil when not picked. pending names
+// the releases that are not yet out, such as "production IN_REVIEW".
+func playSources(ctx context.Context, access PlayAccess, pkg string, token func() playToken, want pick) (sources []Source, pending string, versions *Versions, numbers *Numbers) {
 	// The releases and the versions come from the same answers.
 	releases := sync.OnceValues(func() ([]playRelease, error) {
 		t := token()
@@ -175,6 +171,9 @@ func playSources(ctx context.Context, access PlayAccess, pkg string, token func(
 	})
 	if want(sourceVersions) {
 		versions = playVersions(releases())
+	}
+	if want(sourceNumbers) {
+		numbers = playNumbers(ctx, token(), access.Bucket, pkg)
 	}
 	if want(sourceReleases) {
 		all, err := releases()
@@ -190,7 +189,7 @@ func playSources(ctx context.Context, access PlayAccess, pkg string, token func(
 		}
 		sources = append(sources, source(sourceReviews, items, err))
 	}
-	return sources, pending, versions
+	return sources, pending, versions, numbers
 }
 
 // playRelease is one release on a track, with its version codes.
@@ -281,41 +280,10 @@ func playVersions(releases []playRelease, err error) *Versions {
 // playReviews reads the monthly review reports, newest month first, until it has
 // reviewLimit reviews. Google writes them 3 to 7 days late.
 func playReviews(ctx context.Context, token, bucket, pkg string) ([]Item, error) {
-	if bucket == "" {
-		return nil, errors.New("stores play_reports_bucket is not set")
+	months, err := reportNames(ctx, token, bucket, "reviews/reviews_"+pkg+"_", ".csv")
+	if err != nil {
+		return nil, fmt.Errorf("the list of review reports: %w", err)
 	}
-	objects := storageAPI + url.PathEscape(bucket) + "/o"
-	query := url.Values{"prefix": {"reviews/reviews_" + pkg + "_"}}
-	var months []string
-	for {
-		body, err := playDo(ctx, http.MethodGet, objects+"?"+query.Encode(), token, nil)
-		if err != nil {
-			return nil, fmt.Errorf("the list of review reports: %w", err)
-		}
-		var list struct {
-			Kind  string `json:"kind"`
-			Next  string `json:"nextPageToken"`
-			Items []struct {
-				Name string `json:"name"`
-			} `json:"items"`
-		}
-		// An empty list has no items, so the kind is what tells it from another
-		// answer.
-		if err := json.Unmarshal(body, &list); err != nil || list.Kind != "storage#objects" {
-			return nil, errors.New("the list of review reports is not understood")
-		}
-		for _, o := range list.Items {
-			if strings.HasSuffix(o.Name, ".csv") {
-				months = append(months, o.Name)
-			}
-		}
-		if list.Next == "" {
-			break
-		}
-		query.Set("pageToken", list.Next)
-	}
-	// Names end in YYYYMM.
-	slices.Sort(months)
 	slices.Reverse(months)
 	items := []Item{}
 	have := map[string]bool{}
@@ -323,7 +291,7 @@ func playReviews(ctx context.Context, token, bucket, pkg string) ([]Item, error)
 		if len(items) >= reviewLimit {
 			break
 		}
-		body, err := playDo(ctx, http.MethodGet, objects+"/"+url.PathEscape(name)+"?alt=media", token, nil)
+		body, err := reportBody(ctx, token, bucket, name)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
@@ -344,32 +312,8 @@ func playReviews(ctx context.Context, token, bucket, pkg string) ([]Item, error)
 	return items[:min(len(items), reviewLimit)], nil
 }
 
-// reviewReport reads one monthly CSV, which Google writes in UTF-16.
+// reviewReport reads one monthly review report.
 func reviewReport(raw []byte) ([]Item, error) {
-	var order binary.ByteOrder
-	switch {
-	case bytes.HasPrefix(raw, []byte{0xff, 0xfe}):
-		order = binary.LittleEndian
-	case bytes.HasPrefix(raw, []byte{0xfe, 0xff}):
-		order = binary.BigEndian
-	default:
-		return nil, errors.New("the report is not UTF-16")
-	}
-	units := make([]uint16, (len(raw)-2)/2)
-	for i := range units {
-		units[i] = order.Uint16(raw[2+2*i:])
-	}
-	rows, err := csv.NewReader(strings.NewReader(string(utf16.Decode(units)))).ReadAll()
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, errors.New("the report has no header")
-	}
-	column := map[string]int{}
-	for i, name := range rows[0] {
-		column[name] = i
-	}
 	const (
 		submitted = "Review Submit Millis Since Epoch"
 		updated   = "Review Last Update Millis Since Epoch"
@@ -379,14 +323,13 @@ func reviewReport(raw []byte) ([]Item, error) {
 		text      = "Review Text"
 		link      = "Review Link"
 	)
-	for _, name := range []string{submitted, updated, rating, device, title, text, link} {
-		if _, ok := column[name]; !ok {
-			return nil, fmt.Errorf("the report has no %q column: its layout changed", name)
-		}
+	rows, err := readReport(raw, submitted, updated, rating, device, title, text, link)
+	if err != nil {
+		return nil, err
 	}
 	items := []Item{}
-	for _, row := range rows[1:] {
-		get := func(name string) string { return row[column[name]] }
+	for _, row := range rows {
+		get := func(name string) string { return row[name] }
 		millis, errMillis := strconv.ParseInt(get(updated), 10, 64)
 		stars, errStars := strconv.Atoi(get(rating))
 		if errMillis != nil || errStars != nil || get(submitted) == "" {

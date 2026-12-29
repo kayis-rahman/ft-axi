@@ -222,6 +222,9 @@ type Stores struct {
 	// PlayReportsBucket is the Cloud Storage bucket of the developer account's
 	// reports, which the reviews are read from.
 	PlayReportsBucket string `json:"play_reports_bucket,omitempty"`
+	// OurTesters are TestFlight testers' addresses counted as ours beside the
+	// internal testers.
+	OurTesters []string `json:"our_testers,omitempty"`
 }
 
 // App is one app and where it is listed. A store it is not on is left out.

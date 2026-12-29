@@ -51,6 +51,9 @@ func duePick(l Listing, now time.Time) (want pick, any bool) {
 	if l.Versions != nil && l.Versions.due(now) {
 		names = append(names, sourceVersions)
 	}
+	if l.Numbers != nil && l.Numbers.due(now) {
+		names = append(names, sourceNumbers)
+	}
 	for _, src := range l.Sources {
 		if src.due(now) {
 			names = append(names, src.Source)

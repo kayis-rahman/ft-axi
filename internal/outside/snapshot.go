@@ -30,6 +30,7 @@ const (
 	sourceComments  = "comments"
 	// Not a Source, but retried and logged by name like one.
 	sourceVersions = "versions"
+	sourceNumbers  = "numbers"
 
 	stateRead   = "read"
 	stateUnread = "unread"
@@ -83,6 +84,8 @@ type Listing struct {
 	Sources []Source `json:"sources,omitempty"`
 	// Versions is set for the App Store and Google Play only.
 	Versions *Versions `json:"versions,omitempty"`
+	// Numbers is set for the App Store, and for Google Play with a key.
+	Numbers *Numbers `json:"numbers,omitempty"`
 }
 
 // Snapshot is the file a panel reads.
@@ -106,6 +109,9 @@ func (s Snapshot) Unread() int {
 		if l.Versions != nil && l.Versions.State == stateUnread {
 			n++
 		}
+		if l.Numbers != nil && l.Numbers.State == stateUnread {
+			n++
+		}
 	}
 	return n
 }
@@ -125,6 +131,8 @@ func (s Snapshot) anyRead() bool {
 type Keeper struct {
 	Dir  string
 	Apps []settings.App
+	// OurTesters are addresses counted as ours in TestFlight.
+	OurTesters []string
 	// Play is nil on a Mac with no Play key.
 	Play *PlayAccess
 	// Zone names each history file's day.
@@ -266,6 +274,7 @@ type job struct {
 type result struct {
 	status   *StoreStatus
 	versions *Versions
+	numbers  *Numbers
 	sources  []Source
 	turn     string
 	pending  string
@@ -295,6 +304,9 @@ func (k Keeper) readAll(ctx context.Context, jobs []job, now time.Time) []result
 				if j.want(sourceVersions) {
 					r.versions = appStoreVersions(ctx, l.ascID)
 				}
+				if j.want(sourceNumbers) {
+					r.numbers = testFlightNumbers(ctx, l.ascID, k.OurTesters)
+				}
 				r.sources, r.turn = appStoreSources(ctx, l.ascID, session, j.want)
 			case googlePlay:
 				if k.Play == nil {
@@ -304,7 +316,7 @@ func (k Keeper) readAll(ctx context.Context, jobs []job, now time.Time) []result
 				if r.status != nil && r.status.Status != statusUnread {
 					r.status.Detail = "public page and Play key"
 				}
-				r.sources, r.pending, r.versions = playSources(ctx, *k.Play, l.playPackage, token, j.want)
+				r.sources, r.pending, r.versions, r.numbers = playSources(ctx, *k.Play, l.playPackage, token, j.want)
 			case itchIO:
 				if j.want(sourceComments) {
 					r.sources = pageSources(ctx, l, status, sourceComments, l.url, itchComments)
@@ -368,6 +380,22 @@ func merge(j job, r result, now time.Time, seen map[string]string, retrying bool
 		l.Versions = v
 		if retrying && v.State != statePending {
 			made = append(made, Read{App: l.App, Store: l.Store, Source: sourceVersions, Why: v.Why})
+		}
+	}
+
+	if n := r.numbers; n != nil {
+		n.Why = redact(n.Why)
+		var prior Numbers
+		if old.Numbers != nil {
+			prior = *old.Numbers
+		}
+		n.read(stamp, prior)
+		if n.State == stateUnread {
+			n.Retry = failedAt(now, prior.Retry, retrying)
+		}
+		l.Numbers = n
+		if retrying {
+			made = append(made, Read{App: l.App, Store: l.Store, Source: sourceNumbers, Why: n.Why})
 		}
 	}
 
@@ -497,5 +525,5 @@ func NewKeeper(cfg *settings.Stores) (Keeper, error) {
 		}
 		play = &PlayAccess{KeyFile: file, Bucket: cfg.PlayReportsBucket}
 	}
-	return Keeper{Dir: dir, Apps: cfg.Apps, Play: play, Zone: zone, Now: time.Now}, nil
+	return Keeper{Dir: dir, Apps: cfg.Apps, OurTesters: cfg.OurTesters, Play: play, Zone: zone, Now: time.Now}, nil
 }
