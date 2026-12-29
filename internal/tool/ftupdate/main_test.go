@@ -279,7 +279,18 @@ func TestTickWaitsForAnIdleMac(t *testing.T) {
 	}
 }
 
-// The process table gives each program's whole path, spaces included.
+// A kept checkout may sit in a folder with spaces in its name, and its run must
+// still be seen.
+func TestAProgramPathWithSpacesStaysWhole(t *testing.T) {
+	// Rows as `ps -axww -o pid=,comm=` prints them.
+	listing := "    1 /sbin/launchd\n  812 /Users/x/Library/Application Support/kept checkout/bin/fm-sim\n"
+	want := []process{{1, "/sbin/launchd"}, {812, "/Users/x/Library/Application Support/kept checkout/bin/fm-sim"}}
+	if got := parsePrograms(listing); !slices.Equal(got, want) {
+		t.Errorf("read %v", got)
+	}
+}
+
+// The real process table is read in that form.
 func TestTheProcessTableNamesThisProgram(t *testing.T) {
 	p, err := readProcesses(context.Background())
 	if err != nil {

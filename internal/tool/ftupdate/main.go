@@ -341,14 +341,20 @@ func readProcesses(ctx context.Context) (processes, error) {
 	if err != nil {
 		return processes{}, fmt.Errorf("ps: %w", err)
 	}
-	p := processes{all: all}
-	for line := range strings.Lines(string(out)) {
+	return processes{all: all, programs: parsePrograms(string(out))}, nil
+}
+
+// parsePrograms reads rows of `ps -o pid=,comm=`: a number, then a path that
+// may hold spaces.
+func parsePrograms(listing string) []process {
+	var programs []process
+	for line := range strings.Lines(listing) {
 		id, path, _ := strings.Cut(strings.TrimSpace(line), " ")
 		if pid, err := strconv.Atoi(id); err == nil {
-			p.programs = append(p.programs, process{pid, strings.TrimSpace(path)})
+			programs = append(programs, process{pid, strings.TrimSpace(path)})
 		}
 	}
-	return p, nil
+	return programs
 }
 
 // busy says why this Mac is not idle, or "". Idle means no CI job and no ft-axi
