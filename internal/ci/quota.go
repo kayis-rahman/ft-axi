@@ -51,6 +51,11 @@ func (c *Client) GitHubQuota(ctx context.Context, owner string, included int) (Q
 		} `json:"usageItems"`
 	}
 	if err := c.github(ctx, fmt.Sprintf("users/%s/settings/billing/usage?year=%d&month=%d", owner, now.Year(), int(now.Month())), &report); err != nil {
+		// GitHub answers 404, not 403, to a sign-in that may not read billing. That
+		// the scope is what was missing is not confirmed, so the hint says likely.
+		if notFound(err) {
+			err = fmt.Errorf("%w; the gh sign-in likely lacks the user scope, add it with: gh auth refresh -h github.com -s user", err)
+		}
 		return q, err
 	}
 	// Public repositories run free. This list holds only public ones, so one that
