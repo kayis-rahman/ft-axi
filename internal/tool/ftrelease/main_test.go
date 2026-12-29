@@ -209,7 +209,7 @@ func TestCheckRefusesANumberNotAboveEachStoresHighest(t *testing.T) {
 	a.run(2, "check", "--android-highest", "")
 }
 
-// snapshot writes what the stores timer saves for Wool.
+// snapshot writes what the stores timer saves for Orchard.
 func snapshot(t *testing.T, listings ...outside.Listing) string {
 	t.Helper()
 	data, err := json.Marshal(outside.Snapshot{SavedAt: "2026-12-27T21:34:00Z", Stores: listings})
@@ -225,7 +225,7 @@ func snapshot(t *testing.T, listings ...outside.Listing) string {
 
 func listing(store string, v outside.Versions) outside.Listing {
 	l := outside.Listing{Versions: &v}
-	l.App, l.Store = "Wool", store
+	l.App, l.Store = "Orchard", store
 	return l
 }
 
@@ -236,19 +236,19 @@ func TestCheckReadsTheStoresSnapshotAndRefusesWhatItCannotTell(t *testing.T) {
 	play := listing("Google Play", outside.Versions{State: "pending"})
 	path := snapshot(t, appStore, play)
 	// Version 1.0.0 is the store's released 1.0.
-	out := a.run(1, "check", "--stores", path, "--app", "Wool")
+	out := a.run(1, "check", "--stores", path, "--app", "Orchard")
 	has(t, out, "version 1.0.0 is not above 1.0, released on the ios store",
 		"the highest android build is unknown, as its versions are pending; give --android-highest")
 
 	a.write("VERSION", "1.0.1\n")
 	a.commit("2026-12-27T22:00:00Z", "chore: version")
-	has(t, a.run(0, "check", "--stores", path, "--app", "Wool", "--android-highest", "233"), "stores: ios and android checked")
+	has(t, a.run(0, "check", "--stores", path, "--app", "Orchard", "--android-highest", "233"), "stores: ios and android checked")
 
 	appStore.Versions.Nightly.Build = "26122722"
 	// A figure given by hand never lowers the saved one.
-	has(t, a.run(1, "check", "--stores", snapshot(t, appStore), "--app", "Wool", "--ios-highest", "103"),
+	has(t, a.run(1, "check", "--stores", snapshot(t, appStore), "--app", "Orchard", "--ios-highest", "103"),
 		"not above the ios store's highest, 26122722")
-	a.run(1, "check", "--stores", path, "--app", "Ironveil")
+	a.run(1, "check", "--stores", path, "--app", "Lantern")
 }
 
 func TestCheckRefusesAReleasedVersionReused(t *testing.T) {
@@ -378,11 +378,11 @@ func TestCheckReadsAGooglePlayReleaseNameAsItsVersion(t *testing.T) {
 		a := newApp(t)
 		path := snapshot(t, listing("Google Play", outside.Versions{State: "read",
 			Production: &outside.Version{Version: name.version, Build: name.build}}))
-		has(t, a.run(1, "check", "--stores", path, "--app", "Wool"),
+		has(t, a.run(1, "check", "--stores", path, "--app", "Orchard"),
 			"version 1.0.0 is not above "+name.version+", released on the android store")
 
 		a.write("VERSION", "1.0.1\n")
 		a.commit("2026-12-27T22:00:00Z", "chore: version")
-		has(t, a.run(0, "check", "--stores", path, "--app", "Wool"), "stores: android checked", "check: passed")
+		has(t, a.run(0, "check", "--stores", path, "--app", "Orchard"), "stores: android checked", "check: passed")
 	}
 }

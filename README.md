@@ -11,6 +11,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi cache` | keeps shared build caches under size caps, on an hourly timer, on a Mac or Linux; on a Mac it can also delete old build folders, temporary files, Claude history and, when the disk is low, idle working copies’ packages and build output, and warn of low space or a large task folder |
 | `ft-axi memory` | lists what holds memory and why |
 | `ft-axi stop-folder` | ends what still runs from a build folder |
+| `ft-axi names` | checks the commits a push would publish against your own [private-name list](docs/private-names.md) |
 | `ft-axi sheet` | puts pictures, or a video's frames, on one contact sheet |
 | `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's and Google Play's nightly and production versions |
 | `ft-axi flow` | keeps the Google Flow credit balance you saw for an account; it opens no browser |

@@ -268,6 +268,32 @@ type CircleCI struct {
 // Guard holds the guard's optional rules.
 type Guard struct {
 	RefusePython bool `json:"refuse_python,omitempty"`
+	// PrivateNames, where set, is the check a push to a public repository
+	// passes first.
+	PrivateNames *PrivateNames `json:"private_names,omitempty"`
+}
+
+// PrivateNames names the list of words that must not reach a public repository,
+// and those repositories. The list itself stays out of this file, so that
+// whoever keeps it can change it on its own.
+type PrivateNames struct {
+	// List is a text file, one name a line; a path may start with ~/.
+	List string `json:"list"`
+	// Repos are owner/name on GitHub.
+	Repos []string `json:"repos"`
+}
+
+// Valid reports what a private_names section lacks.
+func (p PrivateNames) Valid() error {
+	if p.List == "" || len(p.Repos) == 0 {
+		return errors.New("guard private_names needs list and repos")
+	}
+	for _, r := range p.Repos {
+		if !reRepo.MatchString(r) {
+			return fmt.Errorf("guard private_names repo %q is not owner/name", r)
+		}
+	}
+	return nil
 }
 
 // Path is where the settings file lives.

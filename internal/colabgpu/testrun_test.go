@@ -471,7 +471,7 @@ func TestRefusedRunAsksAgain(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(second), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(second, []byte("jev|T4\n"), 0o600); err != nil {
+	if err := os.WriteFile(second, []byte("spare|T4\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("FAKE_COLAB_LIMIT", "1")

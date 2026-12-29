@@ -1,6 +1,6 @@
 ---
 name: ft-axi
-description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks and a GitHub codespace. Cache trimming also runs on Linux. Use it for any of those on a Mac."
+description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks, a private-name check before a push and a GitHub codespace. Cache trimming also runs on Linux. Use it for any of those on a Mac."
 ---
 
 # ft-axi
@@ -135,9 +135,15 @@ Start the daily Test Lab rotation the settings file names. It uses the gh sign-i
 
 ## guard
 
-A PreToolUse hook for Bash calls that refuses single sleeps of 2 minutes or more, asc calls that could sign in to Apple and, where the settings file asks, Python that would be kept.
+A PreToolUse hook for Bash calls that refuses single sleeps of 2 minutes or more, asc calls that could sign in to Apple and, where the settings file asks, Python that would be kept and a push that would publish a private name.
 
 - `ft-axi guard`: read one hook call on stdin and answer it: nothing to let it run, or a denial as hook JSON
+
+## names
+
+Check the commits a push would publish against this Mac's private-name list.
+
+- `ft-axi names check [ref...] [flags]`: search the commits the remote does not have, and the branch name, for listed names (default: HEAD)
 
 ## flow walk
 

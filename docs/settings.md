@@ -57,7 +57,10 @@
       {"name": "My Game", "app_store_id": "1000000001", "play_package": "com.example.game", "itch_url": "https://example.itch.io/game", "taptap_id": "1000000001"}
     ]
   },
-  "guard": {"refuse_python": false},
+  "guard": {
+    "refuse_python": false,
+    "private_names": {"list": "~/.config/ft-axi/private-names.txt", "repos": ["example/tool"]}
+  },
   "codespace": {"repo": "example/app", "budget_checked": "2026-01-02"},
   "ci": {
     "github_owner": "example",
@@ -77,7 +80,7 @@
 | `chat` | `ft-axi colab chat` and `up` | they stop with an error before anything is rented |
 | `colab_test` | `ft-axi colab test`, `ft-axi test run` | `colab test` stops with an error and sends nothing; `test run` stays in the heavy-run line |
 | `stores` | `ft-axi outside stores`, `ft-axi timer stores` | it stops with an error; `outside check` does not need it |
-| `guard` | `ft-axi guard` | the Python rule is off |
+| `guard` | `ft-axi guard`, `ft-axi names` | the Python rule and the private-name check are off |
 | `codespace` | `ft-axi codespace` | it stops with an error |
 | `ci` | `ft-axi ci` run bare | it stops with an error; `ci why`, `ci logs` and `ci audit --repo` do not need it |
 
@@ -85,6 +88,7 @@
 - `cache`: `work_drive` holds `cache/`, `offload/`, `tmp/` and `Xcode/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out. The other five keys are off unless set; see [what they do](cache.md#build-folders-temporary-files-claude-history-and-low-space): `build_unused_hours` deletes a task's build folder under `BuildCache/`, `temp_days` empties old entries of the work drive's `tmp/`, `free_floor_gb` deletes early when a drive runs low (the internal disk where neither drive is named, idle working copies' packages and build output included), `claude_history_days` deletes old Claude Code conversations, and `task_temp_warn_gb` warns, deleting nothing, when one Infinitary task's temporary folder passes that size. A copy of ft-axi built before these keys refuses a file that has them, so install first and add them after.
 - `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00.
 - `testlab`: all seven days are required.
+- `guard`: `refuse_python` turns on the Python rule. `private_names` turns on the [private-name check](private-names.md): `list` is the file of names (a whole path or `~/…`) and `repos` the public repositories, by `owner/name`. An older build refuses a file that has `private_names`, so install first.
 - `codespace`: `repo` is the `owner/name` whose codespace is kept. `budget_checked` is the day someone saw the account's $0 Codespaces budget that stops usage; `create` refuses without it. See [codespace](codespace.md). An older build refuses a file that has this section, so install first.
 - `ci`: `github_owner` and `repos` are required; `other_runners` are labels of self-hosted runners `ci audit` asks no size label of. See [CI checks](ci.md) for the rest; an older build refuses a file that has this section, so install first.
 - `chat`: `files` are one build's downloads, a split model's first part first. The build with the highest `min_gpu_mib` the GPU reaches is used; one build must have `0`. `loaded_mib` is graphics memory the smallest build fills, used to tell that the model is on the GPU.

@@ -1,5 +1,6 @@
 // Package fmguard is fm-guard, a PreToolUse hook that refuses long sleeps,
-// unasked Apple sign-ins and, where the settings ask, kept Python.
+// unasked Apple sign-ins and, where the settings ask, kept Python and pushes of
+// private names to a public repository.
 package fmguard
 
 import (
