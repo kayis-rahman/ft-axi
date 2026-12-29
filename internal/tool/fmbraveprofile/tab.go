@@ -29,11 +29,15 @@ func ownCommand(args string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return commandLine(exe, words, args), nil
+}
+
+func commandLine(exe string, words []string, args string) string {
 	command := shellQuote(exe)
 	for _, word := range words {
 		command += " " + word
 	}
-	return command + " " + args, nil
+	return command + " " + args
 }
 
 func registerStop(ctx context.Context, owner string) error {
@@ -41,6 +45,20 @@ func registerStop(ctx context.Context, owner string) error {
 	if err != nil {
 		return fmt.Errorf("task-close stop not registered: %w", err)
 	}
+	return addCloseStop(ctx, owner, cmd)
+}
+
+// RegisterStop is the task-close stop for a tab another area of ft-axi opens,
+// whose own words would not run close-all.
+func RegisterStop(ctx context.Context, owner string) error {
+	exe, _, err := invocation.Command()
+	if err != nil {
+		return fmt.Errorf("task-close stop not registered: %w", err)
+	}
+	return addCloseStop(ctx, owner, commandLine(exe, []string{"browser"}, "tab close-all --owner "+shellQuote(owner)))
+}
+
+func addCloseStop(ctx context.Context, owner, cmd string) error {
 	return addStop(ctx, "close browser tabs of "+owner, cmd, "close the tabs yourself with: "+cmd)
 }
 

@@ -10,3 +10,5 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	mvdan.cc/sh/v3 v3.12.0
 )
+
+require golang.org/x/text v0.34.0 // indirect
