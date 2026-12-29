@@ -20,10 +20,12 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/kayis-rahman/ft-axi/internal/axi"
 	"github.com/kayis-rahman/ft-axi/internal/invocation"
 	"github.com/kayis-rahman/ft-axi/internal/oldnames"
+	"github.com/kayis-rahman/ft-axi/internal/reload"
 	"github.com/kayis-rahman/ft-axi/internal/settings"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
 )
@@ -41,7 +43,7 @@ var Spec = axi.Tool{
 	Old:         invocation.Program + " install",
 	Description: "Build ft-axi from a checkout, sign it and install it.",
 	Commands: []*axi.Command{{
-		Summary: "build ft-axi in its source checkout, sign it with the certificate\n\"" + certificate + "\", move it to ~/.local/bin/ft-axi and make the old\ntool names in ~/.local/bin and the checkout's bin links to it. It refuses to replace\na signed install with a build of another identity. A Mac with no settings file gets\nthe checkout's fleet/settings.json, where there is one",
+		Summary: "build ft-axi in its source checkout, sign it with the certificate\n\"" + certificate + "\", move it to ~/.local/bin/ft-axi and make the old\ntool names in ~/.local/bin and the checkout's bin links to it. It refuses to replace\na signed install with a build of another identity. A Mac with no settings file gets\nthe checkout's fleet/settings.json, where there is one. It loads again every loaded launch\nagent that starts ft-axi, leaving one with a run under way for the update timer",
 		Flags: []axi.Flag{
 			{Name: "create-certificate", Def: false, Help: "only make the certificate in the login keychain, once per Mac.\n                       It writes to the keychain: ask the Mac's owner first"},
 			{Name: "unsigned", Def: false, Help: "install without the certificate, for a Mac with no timers or\n                       work drive. macOS asks for permissions again after each build"},
@@ -86,7 +88,11 @@ func run(ctx context.Context, args, names []string, out io.Writer) int {
 	case create:
 		err = createCertificate(ctx, out)
 	default:
-		err = install(ctx, unsigned, names, out)
+		var unlock func()
+		if unlock, err = reload.Lock(); err == nil {
+			err = install(ctx, unsigned, "", names, out)
+			unlock()
+		}
 	}
 	if err != nil {
 		return axi.Fail(out, err)
@@ -105,6 +111,8 @@ func say(out io.Writer, key, value string) {
 func output(ctx context.Context, dir, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	// A cancelled run's own children could otherwise hold the output open.
+	cmd.WaitDelay = 10 * time.Second
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("%s %s: %w: %s", name, args[0], err, strings.TrimSpace(string(out)))
@@ -198,8 +206,8 @@ func createCertificate(ctx context.Context, out io.Writer) error {
 	return nil
 }
 
-// checkout returns the ft-axi source folder that holds the working folder.
-func checkout() (string, error) {
+// Checkout returns the ft-axi source folder that holds the working folder.
+func Checkout() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return "", err
@@ -217,7 +225,24 @@ func checkout() (string, error) {
 	}
 }
 
-func install(ctx context.Context, unsigned bool, names []string, out io.Writer) error {
+// Install is a signed `ft-axi install` of the checkout at source, for the update
+// timer. The caller holds reload.Lock.
+func Install(ctx context.Context, source string, names []string, out io.Writer) error {
+	return install(ctx, false, source, names, out)
+}
+
+// Signed reports whether program carries an identity that stays the same from
+// one build to the next.
+func Signed(ctx context.Context, program string) (bool, error) {
+	listing, err := output(ctx, "", "codesign", "-d", "-r-", program)
+	if err != nil {
+		return false, err
+	}
+	old := requirement(listing)
+	return old != "" && !strings.Contains(old, "cdhash"), nil
+}
+
+func install(ctx context.Context, unsigned bool, source string, names []string, out io.Writer) error {
 	signer := "-" // codesign's word for ad hoc
 	if !unsigned {
 		keychain, err := keychain()
@@ -232,9 +257,11 @@ func install(ctx context.Context, unsigned bool, names []string, out io.Writer) 
 				With("after asking this Mac's owner, run `" + Spec.Name() + " --create-certificate`")
 		}
 	}
-	source, err := checkout()
-	if err != nil {
-		return err
+	var err error
+	if source == "" {
+		if source, err = Checkout(); err != nil {
+			return err
+		}
 	}
 	dest, err := Path()
 	if err != nil {
@@ -267,6 +294,11 @@ func install(ctx context.Context, unsigned bool, names []string, out io.Writer) 
 	if err != nil {
 		return err
 	}
+	// Read before the rename, and written down, so an install cut short still
+	// has them loaded again.
+	if err := markAgents(ctx, dest); err != nil {
+		return err
+	}
 	// A program overwritten in place is killed at launch by code signing.
 	if err := os.Rename(staged, dest); err != nil {
 		return err
@@ -290,6 +322,35 @@ func install(ctx context.Context, unsigned bool, names []string, out io.Writer) 
 	var after toon.Doc
 	after.List("linked", linked...)
 	fmt.Fprint(out, after.String())
+	return reloadAgents(ctx, dest, out)
+}
+
+func markAgents(ctx context.Context, program string) error {
+	jobs, err := reload.Loaded(ctx, program)
+	if err != nil {
+		return err
+	}
+	return reload.Mark(jobs)
+}
+
+func reloadAgents(ctx context.Context, program string, out io.Writer) error {
+	// An agent may start a name that only now links to the installed program.
+	if err := markAgents(ctx, program); err != nil {
+		return err
+	}
+	done, waiting, err := reload.All(ctx)
+	var d toon.Doc
+	if len(done) > 0 {
+		d.List("reloaded", done...)
+	}
+	if len(waiting) > 0 {
+		d.List("reload_later", waiting...)
+	}
+	fmt.Fprint(out, d.String())
+	if err != nil {
+		return (&axi.Error{Code: 1, Message: "installed, but a launch agent did not load again: " + err.Error()}).
+			With("run `" + Spec.Name() + "` again, or the agent's own install")
+	}
 	return nil
 }
 

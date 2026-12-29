@@ -34,6 +34,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftpermit"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftrelease"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fttest"
+	"github.com/kayis-rahman/ft-axi/internal/tool/ftupdate"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
 )
 
@@ -72,6 +73,12 @@ var own = []tool{
 	{"permit", &ftpermit.Spec, ftpermit.Main},
 }
 
+// late are areas that link old names, so they cannot be in tools: its
+// initialization would then depend on itself.
+var late = []tool{
+	{"timer update", &ftupdate.Spec, func(args []string) { ftupdate.Main(args, oldNames()) }},
+}
+
 const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers and CI checks. Cache trimming also runs on Linux."
 
 func main() {
@@ -88,7 +95,7 @@ func main() {
 		}
 	}
 	args := os.Args[1:]
-	for _, t := range slices.Concat(tools, own) {
+	for _, t := range slices.Concat(tools, own, late) {
 		words := strings.Fields(t.area)
 		if len(args) >= len(words) && slices.Equal(args[:len(words)], words) {
 			invocation.Set(false, words)
@@ -126,7 +133,7 @@ func root(args []string, out io.Writer) int {
 		for _, t := range tools {
 			areas = append(areas, t.area)
 		}
-		for _, t := range own {
+		for _, t := range slices.Concat(own, late) {
 			areas = append(areas, t.area)
 		}
 		return axi.Fail(out, axi.Usagef("unknown command %q for `ft-axi`", strings.Join(args, " ")).
@@ -141,13 +148,13 @@ func home() string {
 	var d toon.Doc
 	d.Field("bin", axi.Bin())
 	d.Field("description", description)
-	for _, t := range tools {
+	for _, t := range slices.Concat(tools, late) {
 		if t.spec.Live != nil {
 			t.spec.Live(&d)
 		}
 	}
 	var rows [][]any
-	for _, t := range tools {
+	for _, t := range slices.Concat(tools, late) {
 		rows = append(rows, []any{t.area, oldName(t)})
 	}
 	d.Table("areas", "0 areas", []string{"area", "old_name"}, rows)
@@ -158,7 +165,7 @@ func home() string {
 func usage() string {
 	var b strings.Builder
 	b.WriteString("Usage: ft-axi <area> [action] [flags]\n       ft-axi link | skill | --version\n       ft-axi install | permit [flags]\n\n" + description + "\n\nAreas, each with the old name that runs it, if it had one:\n")
-	for _, t := range tools {
+	for _, t := range slices.Concat(tools, late) {
 		fmt.Fprintf(&b, "  %-14s %s\n", t.area, oldName(t))
 	}
 	b.WriteString(`
@@ -181,7 +188,7 @@ func skill() string {
 	b.WriteString("Output is TOON. Exit status: 0 done, 1 failed, 2 wrong command line and nothing done.\n")
 	b.WriteString("`colab` jobs and chat, `flow walk clips`, `timer testlab dispatch` and a live `tick` of the nightly or testlab timer spend money or quota or start builds: ask first.\n")
 	b.WriteString("`install --create-certificate` writes to the login keychain and `permit` raises a macOS prompt: ask first.\n")
-	for _, t := range slices.Concat(tools, own) {
+	for _, t := range slices.Concat(tools, own, late) {
 		// The names in the list are the area's, whatever this run was started as.
 		b.WriteString("\n## " + t.area + "\n\n" + t.spec.Description + "\n\n" + asArea(t).Reference())
 	}
