@@ -20,7 +20,7 @@ This repository is public. The check keeps your own names (apps, projects, compu
 
 `fm-guard` reads each shell command an agent is about to run. For a `git push` to a listed repository it searches what the push would publish, and refuses the push when:
 
-- a listed name is in a commit the remote's tracking branches do not have: its message, author, file names or added lines, or a tag's message, or the branch name on the remote. A push that names an address uses the tracking branches of a remote that both fetches from and pushes to that address (`https` and `ssh` forms are different addresses); with no such remote, the whole history pushed is read;
+- a listed name is in a commit the destination is not known to have: its message, author, file names or added lines, or a tag's message, or the branch name on the remote. What the destination has is read from the tracking branches of each remote that both fetches from and pushes to the address the push goes to, after git's `url.insteadOf` and `pushInsteadOf` rewrites (`https` and `ssh` forms are different addresses). With no such remote, or a push to several addresses, the whole history pushed is read. So a remote that fetches from one repository and pushes to another vouches for nothing: to skip what the other already holds, add and fetch a second remote for it;
 - the list is missing, unreadable or empty;
 - the same command line makes commits before pushing, or the remote or branch is a shell variable: push in a command of its own.
 

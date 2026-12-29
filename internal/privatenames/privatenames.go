@@ -242,68 +242,94 @@ func (s *scan) log(out string) (commits int) {
 // empty remote is the branch's own, and "?" one the caller could not read,
 // which counts when any remote of dir is public.
 func Public(ctx context.Context, dir, remote string, repos []string) bool {
-	var remotes []string
-	switch remote {
-	case "":
-		remotes = []string{defaultRemote(ctx, dir)}
-	case "?":
-		all, err := git(ctx, dir, "remote")
-		if err != nil {
-			return false
+	if remote == "" {
+		remote = defaultRemote(ctx, dir)
+	}
+	all, name, err := resolve(ctx, dir, remote)
+	if err != nil {
+		return false
+	}
+	var addresses []string
+	switch {
+	case remote == "?":
+		for _, r := range all {
+			addresses = append(addresses, r.push...)
 		}
-		remotes = strings.Fields(all)
+	case name == typed:
+		// The words typed count too: a rewrite may lead to a mirror of a
+		// listed repository under another path.
+		addresses = append(all[name].push, remote)
 	default:
-		remotes = []string{remote}
+		addresses = all[name].push
 	}
-	for _, r := range remotes {
-		addresses := r
-		if isRemote(ctx, dir, r) {
-			out, err := git(ctx, dir, "remote", "get-url", "--push", "--all", r)
-			if err != nil {
-				continue
-			}
-			addresses = out
-		}
-		for _, address := range strings.Fields(addresses) {
-			address = normalize(address)
-			if slices.ContainsFunc(repos, func(repo string) bool {
-				repo = strings.ToLower(repo)
-				return strings.HasSuffix(address, "/"+repo) || strings.HasSuffix(address, ":"+repo)
-			}) {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(addresses, func(address string) bool {
+		address = normalize(address)
+		return slices.ContainsFunc(repos, func(repo string) bool {
+			repo = strings.ToLower(repo)
+			return strings.HasSuffix(address, "/"+repo) || strings.HasSuffix(address, ":"+repo)
+		})
+	})
 }
 
 func normalize(address string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(address, "/"), ".git"))
 }
 
-// tracking names the remotes whose branches show what a push to remote finds
-// there already: remote itself, or for an address each remote that fetches from
-// it and pushes nowhere else. A remote with another push address may track a
-// private repository, so it vouches for nothing pushed by address.
+type addresses struct {
+	fetch string
+	push  []string
+}
+
+// typed is the remote name a typed address goes by while git resolves it.
+const typed = "ft-axi-typed-address"
+
+// resolve returns dir's remotes by name, with the addresses git uses once its
+// url.insteadOf and url.pushInsteadOf rewrites apply, and the name of to's
+// entry: to itself, or typed when to is an address. git has no command that
+// applies both rewrites to an address, so it is handed over as a remote's.
+func resolve(ctx context.Context, dir, to string) (all map[string]addresses, name string, err error) {
+	name = to
+	var args []string
+	if !isRemote(ctx, dir, to) {
+		name = typed
+		args = []string{"-c", "remote." + typed + ".url=" + to}
+	}
+	out, err := git(ctx, dir, append(args, "remote", "-v")...)
+	if err != nil {
+		return nil, "", err
+	}
+	all = map[string]addresses{}
+	// Each line is a name, a tab, an address that may hold spaces, then
+	// (fetch), with a partial clone's filter after it, or (push).
+	for _, line := range strings.Split(out, "\n") {
+		remote, rest, _ := strings.Cut(line, "\t")
+		a := all[remote]
+		if i := strings.LastIndex(rest, " (fetch)"); i >= 0 {
+			a.fetch = rest[:i]
+		} else if i := strings.LastIndex(rest, " (push)"); i >= 0 {
+			a.push = append(a.push, rest[:i])
+		} else {
+			continue
+		}
+		all[remote] = a
+	}
+	return all, name, nil
+}
+
+// tracking names the remotes whose branches show what a push to remote, a name
+// or an address, finds there already: those that fetch from where it pushes and
+// push nowhere else. A remote with another push address may track a private
+// repository, so it vouches for nothing, even for a push by its own name. A push
+// to several addresses skips nothing, as each may lack what another holds.
 func tracking(ctx context.Context, dir, remote string) []string {
-	if isRemote(ctx, dir, remote) {
-		return []string{remote}
-	}
-	// git rewrites a typed address by url.insteadOf, as it does a remote's.
-	address, err := git(ctx, dir, "ls-remote", "--get-url", remote)
-	if err != nil {
+	all, name, err := resolve(ctx, dir, remote)
+	if err != nil || len(all[name].push) != 1 {
 		return nil
 	}
-	all, err := git(ctx, dir, "remote")
-	if err != nil {
-		return nil
-	}
+	to := normalize(all[name].push[0])
 	var known []string
-	for _, r := range strings.Fields(all) {
-		fetch, fetchErr := git(ctx, dir, "remote", "get-url", r)
-		push, pushErr := git(ctx, dir, "remote", "get-url", "--push", "--all", r)
-		if fetchErr == nil && pushErr == nil && push == fetch &&
-			normalize(strings.TrimSpace(fetch)) == normalize(strings.TrimSpace(address)) {
+	for r, a := range all {
+		if r != typed && len(a.push) == 1 && normalize(a.push[0]) == to && normalize(a.fetch) == to {
 			known = append(known, r)
 		}
 	}
