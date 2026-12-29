@@ -60,6 +60,16 @@ func commit(t *testing.T, dir, file, content, message string) {
 	run(t, dir, "commit", "-q", "-m", message)
 }
 
+// remoteAddress is the address of the public repository publicClone cloned.
+func remoteAddress(t *testing.T, dir string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // refused checks that the push is refused for the given place, and that the
 // refusal does not repeat a listed name.
 func refused(t *testing.T, dir, command string, rules settings.Guard, wants ...string) {
@@ -179,17 +189,12 @@ func TestAPushByAddressSkipsOnlyWhatThatAddressHolds(t *testing.T) {
 	commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
 	run(t, dir, "push", "-q", "origin", "HEAD:main")
 	commit(t, dir, "more.md", "more\n", "docs: more")
-	out, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := strings.TrimSpace(string(out))
+	address := remoteAddress(t, dir)
 	run(t, dir, "config", "url."+address+".insteadOf", "hub:example/tool")
 	for _, to := range []string{address, strings.TrimSuffix(address, ".git"), "--repo=" + address} {
 		allowed(t, dir, "git push "+to, rules)
 	}
 	allowed(t, dir, "git push "+address+" HEAD:main", rules)
-	// Public is judged on the words typed, so the alias keeps the repository's path.
 	allowed(t, dir, "git push hub:example/tool HEAD", rules)
 
 	// No remote fetches from this address, so nothing is known to be there.
@@ -204,11 +209,7 @@ func TestAPushByAddressSkipsOnlyWhatThatAddressHolds(t *testing.T) {
 // private commits in them.
 func TestARemoteThatPushesElsewhereVouchesForNoAddress(t *testing.T) {
 	dir, rules := publicClone(t)
-	out, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := strings.TrimSpace(string(out))
+	public := remoteAddress(t, dir)
 	private := filepath.Join(t.TempDir(), "owner", "private.git")
 	run(t, dir, "init", "-q", "--bare", private)
 	run(t, dir, "remote", "add", "both", public)
@@ -216,6 +217,78 @@ func TestARemoteThatPushesElsewhereVouchesForNoAddress(t *testing.T) {
 	commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
 	run(t, dir, "push", "-q", "both", "HEAD:main")
 	refused(t, dir, "git push "+public+" HEAD", rules, "notes.md:1")
+}
+
+// Intent, from the task "Close two gaps in the private-name check on pushes": an
+// address typed as a short url.insteadOf or pushInsteadOf alias is recognised
+// as a listed repository.
+func TestRefusesAPushByAShortAlias(t *testing.T) {
+	for _, rewrite := range []string{"insteadOf", "pushInsteadOf"} {
+		t.Run(rewrite, func(t *testing.T) {
+			dir, rules := publicClone(t)
+			public := remoteAddress(t, dir)
+			run(t, dir, "config", "url."+public+"."+rewrite, "hub:t")
+			commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
+			refused(t, dir, "git push hub:t HEAD", rules, "notes.md:1")
+			refused(t, dir, "git push --repo=hub:t", rules, "notes.md:1")
+		})
+	}
+}
+
+// What the public repository holds is still skipped by alias, and a
+// pushInsteadOf that sends the alias elsewhere is followed there.
+func TestAPushByAliasIsCheckedAgainstWhereItGoes(t *testing.T) {
+	dir, rules := publicClone(t)
+	public := remoteAddress(t, dir)
+	run(t, dir, "config", "url."+public+".insteadOf", "hub:t")
+	commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
+	run(t, dir, "push", "-q", "origin", "HEAD:main")
+	commit(t, dir, "more.md", "more\n", "docs: more")
+	allowed(t, dir, "git push hub:t HEAD", rules)
+
+	private := filepath.Join(t.TempDir(), "owner", "private.git")
+	run(t, dir, "config", "url."+private+".pushInsteadOf", "hub:t")
+	allowed(t, dir, "git push hub:t HEAD", rules)
+}
+
+// Intent, from the same task: a push by name to a remote that fetches from one
+// repository and pushes to a public one checks commits the fetch side already
+// holds.
+func TestAPushByNameReadsWhatOnlyItsFetchSideHolds(t *testing.T) {
+	dir, rules := publicClone(t)
+	public := remoteAddress(t, dir)
+	private := filepath.Join(t.TempDir(), "owner", "private.git")
+	run(t, dir, "init", "-q", "--bare", private)
+	commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
+	run(t, dir, "push", "-q", private, "HEAD:main")
+	run(t, dir, "remote", "add", "both", private)
+	run(t, dir, "remote", "set-url", "--push", "both", public)
+	run(t, dir, "fetch", "-q", "both")
+	refused(t, dir, "git push both HEAD", rules, "notes.md:1")
+}
+
+// Another remote of the address pushed to still vouches for what it holds, so a
+// fetch-from-elsewhere remote does not re-read the public history.
+func TestAPushByNameSkipsWhatItsPushAddressHolds(t *testing.T) {
+	dir, rules := publicClone(t)
+	public := remoteAddress(t, dir)
+	commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
+	run(t, dir, "push", "-q", "origin", "HEAD:main")
+	run(t, dir, "remote", "add", "both", filepath.Join(t.TempDir(), "owner", "upstream.git"))
+	run(t, dir, "remote", "set-url", "--push", "both", strings.TrimSuffix(public, ".git"))
+	commit(t, dir, "more.md", "more\n", "docs: more")
+	allowed(t, dir, "git push both HEAD", rules)
+}
+
+// What one of a remote's push addresses holds, another may not.
+func TestAPushToSeveralAddressesSkipsNothing(t *testing.T) {
+	dir, rules := publicClone(t)
+	public := remoteAddress(t, dir)
+	commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
+	run(t, dir, "push", "-q", "origin", "HEAD:main")
+	run(t, dir, "remote", "set-url", "--add", "--push", "origin", public)
+	run(t, dir, "remote", "set-url", "--add", "--push", "origin", filepath.Join(t.TempDir(), "example", "tool.git"))
+	refused(t, dir, "git push origin HEAD", rules, "notes.md:1")
 }
 
 // A commit only another remote holds, such as a private one, is not public.
