@@ -146,7 +146,7 @@ func TestTheHomeViewReadsThisMacAndChangesNothing(t *testing.T) {
 		"stores_timer:\n  installed: false\n",
 		"testlab_timer:\n  installed: false\n",
 		"flow_credits: 0 recorded\n",
-		"areas[17]{area,old_name}:\n  sim,fm-sim\n",
+		"areas[18]{area,old_name}:\n  sim,fm-sim\n",
 		"cache,fm-cache\n",
 		"  flow walk,none\n",
 		"  flow,none\n",
