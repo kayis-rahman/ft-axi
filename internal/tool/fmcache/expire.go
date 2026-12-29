@@ -66,6 +66,10 @@ func systemExpiry(now time.Time, caches []cachetrim.Cache) (*expiry, error) {
 		drives = append(drives, cleanup.Drive{Root: home, Internal: true})
 	}
 	record := cleanup.TaskRecord(home)
+	var worktrees string
+	if set.WorkDrive == "" && set.ToolsDrive == "" {
+		worktrees = filepath.Join(filepath.Dir(record), "work", "worktrees")
+	}
 	options := cleanup.Options{
 		Now:       now,
 		Drives:    drives,
@@ -73,6 +77,7 @@ func systemExpiry(now time.Time, caches []cachetrim.Cache) (*expiry, error) {
 		TempAge:   time.Duration(set.TempDays) * 24 * time.Hour,
 		Floor:     int64(set.FreeFloorGB) * cachetrim.GiB,
 		Caches:    caches,
+		Worktrees: worktrees,
 		Finished:  func() (map[string]bool, error) { return cleanup.FinishedTasks(record) },
 		Use:       cleanup.ReadUse,
 		Free:      cleanup.FreeBytes,

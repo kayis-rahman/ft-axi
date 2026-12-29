@@ -77,13 +77,21 @@ Five keys in the settings file's `cache` section turn these on. Each is off when
 
 - `build_unused_hours`: a folder under `BuildCache/` on either drive is deleted once its task is done or dropped, and after this many hours with no file in it written, even while the task is open. A folder is matched to a task by its name, the task's id or key, in the Infinitary app's record, which is only read. Where that record cannot be read, only the unused rule applies and the run says so. `BuildCache/home` and links are never touched.
 - `temp_days`: a file or folder directly in `<work>/tmp` that has not been written for this many days is deleted. A cache from the list above that lives there, such as `node-compile-cache`, stays under its own size cap instead.
-- `free_floor_gb`: while a drive has less than this free, build folders that have rested for an hour go, oldest first, then each cache on that drive is trimmed to its "trimmed to" level (a whole-cache one is emptied) until the space is back. A macOS notification says what was deleted, or that nothing more is safe to delete, which is repeated at most once a day. `notice` prints each once, for something else to pass on. On a Mac whose settings name neither drive, the floor is for the internal disk: there are no build folders to take, and the caches on it are trimmed early.
+- `free_floor_gb`: while a drive has less than this free, build folders that have rested for an hour go, oldest first, then each cache on that drive is trimmed to its "trimmed to" level (a whole-cache one is emptied) until the space is back. A macOS notification says what was deleted, or that nothing more is safe to delete, which is repeated at most once a day. `notice` prints each once, for something else to pass on. On a Mac whose settings name neither drive, the floor is for the internal disk: there are no build folders to take, so [idle working copies lose their packages and build output](#idle-working-copies), then the caches on it are trimmed early.
 - `claude_history_days`: a Claude Code conversation under `~/.claude/projects` (`<id>.jsonl` and the folder `<id>` beside it) is deleted once nothing in it has been written for this many days. **A deleted conversation cannot be resumed.** Each project's `memory` folder, and anything else not named as a conversation, stays. A conversation whose folder holds a video is kept whole: it is neither deleted nor moved.
 - `task_temp_warn_gb`: a notification, also printed by `notice`, when one Infinitary task's temporary folder holds more than this, at most once a day for each task. It deletes nothing.
 
 Nothing is deleted that a program has open, works in, runs from or names on its command line, nor a folder with a volume mounted inside or an attached disk image's file. If what programs hold cannot be read, nothing is deleted.
 
 Videos (`.mp4`, `.mov`, `.m4v`, `.mkv`, `.webm`, `.avi`) are never deleted. They move to the same drive's `Archive/build-videos/` or `Archive/temp-videos/`, which nothing empties.
+
+### Idle working copies
+
+On a Mac that names no extra drive, a run under `free_floor_gb` also deletes `node_modules`, `out`, `target` and `.build` folders in the Infinitary app's working copies (`~/Library/Application Support/infinitary/work/worktrees/`). It takes the longest idle copy first and stops once the space is back. **A task resumed later installs and builds again.**
+
+- A copy counts as idle when nothing in it has been written for 24 hours, and it is left while any program has a file open in it, works in it or names it.
+- A folder goes only when git ignores it and it holds no tracked file and no new file git would list. A folder holding a `.git` of its own stays, except in `.build`, where SwiftPM clones dependencies.
+- A folder in a copy that is not a git checkout stays. Videos move to `~/Archive/worktree-videos/`.
 
 ## Adding a new cache
 

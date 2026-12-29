@@ -131,3 +131,34 @@ func TestFloorWithNoDriveIsForTheInternalDisk(t *testing.T) {
 		})
 	}
 }
+
+// Intent (the task's goal): the hourly job reaches the Infinitary app's working
+// copies on a Mac with no extra drive, and not on one that names a drive.
+func TestWorkingCopiesAreReachedWithNoDrive(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("space is kept free only on a Mac")
+	}
+	for settings, reached := range map[string]bool{
+		`{"cache":{"free_floor_gb":15}}`:                                   true,
+		`{"cache":{"free_floor_gb":15,"tools_drive":"/Volumes/not-here"}}`: false,
+	} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		file := filepath.Join(home, ".config/ft-axi/settings.json")
+		writeOld(t, file, 0)
+		if err := os.WriteFile(file, []byte(settings), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		e, err := systemExpiry(now, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if reached {
+			want = filepath.Join(home, "Library/Application Support/infinitary/work/worktrees")
+		}
+		if e.options.Worktrees != want {
+			t.Errorf("%s: working copies %q, want %q", settings, e.options.Worktrees, want)
+		}
+	}
+}
