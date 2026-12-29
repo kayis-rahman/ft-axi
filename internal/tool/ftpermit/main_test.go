@@ -117,6 +117,9 @@ func TestPermitReportsWhetherTheJobCouldReadTheDrive(t *testing.T) {
 		{"refused", 0, 1, "drive: not allowed\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.mode == 0 && os.Geteuid() == 0 {
+				t.Skip("root reads a folder whatever its mode")
+			}
 			log := scratch(t)
 			// A name the plist has to escape.
 			volume := filepath.Join(t.TempDir(), "Extra drive <&>")

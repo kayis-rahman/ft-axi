@@ -3,6 +3,7 @@ package cachetrim
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,9 @@ func linkOne(t *testing.T, c Cache, opt Options) LinkResult {
 // and new downloads go there (docs/cache.md, link). The entries keep the times
 // the trim rules age them by.
 func TestLinkMovesTheFolderAndKeepsItsFiles(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("link moves folders with macOS's ditto and lsof; a Linux computer uses setup")
+	}
 	c := scratchCache(t)
 	fetched := now.Add(-48 * time.Hour)
 	writeFile(t, filepath.Join(c.Default, "http-v2/a/body"), 300, fetched)
@@ -150,6 +154,9 @@ func TestLinkedThroughAParentLink(t *testing.T) {
 // moved to the drive. Their indexes cannot be merged, so a second copy is
 // dropped, and a store a program has open is left until it lets go.
 func TestThreePnpmStoresBecomeOne(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("link moves folders with macOS's ditto and lsof; a Linux computer uses setup")
+	}
 	root := t.TempDir()
 	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
