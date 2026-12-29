@@ -171,6 +171,53 @@ func TestANameAlreadyOnTheRemoteIsNotReadAgain(t *testing.T) {
 	allowed(t, dir, "git push origin HEAD", rules)
 }
 
+// Intent, from the task "Allow ft-axi pushes that name the repository
+// address": such a push is checked like one to the remote of that address,
+// without weakening the check for any other destination.
+func TestAPushByAddressSkipsOnlyWhatThatAddressHolds(t *testing.T) {
+	dir, rules := publicClone(t)
+	commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
+	run(t, dir, "push", "-q", "origin", "HEAD:main")
+	commit(t, dir, "more.md", "more\n", "docs: more")
+	out, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := strings.TrimSpace(string(out))
+	run(t, dir, "config", "url."+address+".insteadOf", "hub:example/tool")
+	for _, to := range []string{address, strings.TrimSuffix(address, ".git"), "--repo=" + address} {
+		allowed(t, dir, "git push "+to, rules)
+	}
+	allowed(t, dir, "git push "+address+" HEAD:main", rules)
+	// Public is judged on the words typed, so the alias keeps the repository's path.
+	allowed(t, dir, "git push hub:example/tool HEAD", rules)
+
+	// No remote fetches from this address, so nothing is known to be there.
+	refused(t, dir, "git push "+filepath.Join(t.TempDir(), "example", "tool.git")+" HEAD", rules, "notes.md:1")
+
+	commit(t, dir, "new.md", "Marigold\n", "docs: new")
+	refused(t, dir, "git push "+address+" HEAD", rules, "new.md:1")
+}
+
+// git records a push in the remote's tracking branches wherever it went, so a
+// remote that fetches from a public address and pushes to a private one holds
+// private commits in them.
+func TestARemoteThatPushesElsewhereVouchesForNoAddress(t *testing.T) {
+	dir, rules := publicClone(t)
+	out, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := strings.TrimSpace(string(out))
+	private := filepath.Join(t.TempDir(), "owner", "private.git")
+	run(t, dir, "init", "-q", "--bare", private)
+	run(t, dir, "remote", "add", "both", public)
+	run(t, dir, "remote", "set-url", "--push", "both", private)
+	commit(t, dir, "notes.md", "Marigold\n", "docs: notes")
+	run(t, dir, "push", "-q", "both", "HEAD:main")
+	refused(t, dir, "git push "+public+" HEAD", rules, "notes.md:1")
+}
+
 // A commit only another remote holds, such as a private one, is not public.
 func TestANameOnlyAnotherRemoteHoldsIsRead(t *testing.T) {
 	dir, rules := publicClone(t)

@@ -184,10 +184,13 @@ func Outgoing(ctx context.Context, dir string, p Push, list List) (found []Findi
 		"--diff-merges=remerge",
 		"--src-prefix=a/", "--dst-prefix=b/", "--format=%x01%h%n%an <%ae>%n%cn <%ce>%n%B%x02"}
 	args = append(args, refs...)
-	// Only this remote's branches are known to be public already: a commit
-	// that another remote holds may still be private.
-	if isRemote(ctx, dir, remote) {
-		args = append(args, "--not", "--remotes="+remote)
+	// Only the destination's own branches are known to be public already: a
+	// commit that another remote holds may still be private.
+	if known := tracking(ctx, dir, remote); len(known) > 0 {
+		args = append(args, "--not")
+		for _, r := range known {
+			args = append(args, "--remotes="+r)
+		}
 	}
 	log, err := git(ctx, dir, append(args, "--")...)
 	if err != nil {
@@ -262,7 +265,7 @@ func Public(ctx context.Context, dir, remote string, repos []string) bool {
 			addresses = out
 		}
 		for _, address := range strings.Fields(addresses) {
-			address = strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(address, "/"), ".git"))
+			address = normalize(address)
 			if slices.ContainsFunc(repos, func(repo string) bool {
 				repo = strings.ToLower(repo)
 				return strings.HasSuffix(address, "/"+repo) || strings.HasSuffix(address, ":"+repo)
@@ -272,6 +275,39 @@ func Public(ctx context.Context, dir, remote string, repos []string) bool {
 		}
 	}
 	return false
+}
+
+func normalize(address string) string {
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(address, "/"), ".git"))
+}
+
+// tracking names the remotes whose branches show what a push to remote finds
+// there already: remote itself, or for an address each remote that fetches from
+// it and pushes nowhere else. A remote with another push address may track a
+// private repository, so it vouches for nothing pushed by address.
+func tracking(ctx context.Context, dir, remote string) []string {
+	if isRemote(ctx, dir, remote) {
+		return []string{remote}
+	}
+	// git rewrites a typed address by url.insteadOf, as it does a remote's.
+	address, err := git(ctx, dir, "ls-remote", "--get-url", remote)
+	if err != nil {
+		return nil
+	}
+	all, err := git(ctx, dir, "remote")
+	if err != nil {
+		return nil
+	}
+	var known []string
+	for _, r := range strings.Fields(all) {
+		fetch, fetchErr := git(ctx, dir, "remote", "get-url", r)
+		push, pushErr := git(ctx, dir, "remote", "get-url", "--push", "--all", r)
+		if fetchErr == nil && pushErr == nil && push == fetch &&
+			normalize(strings.TrimSpace(fetch)) == normalize(strings.TrimSpace(address)) {
+			known = append(known, r)
+		}
+	}
+	return known
 }
 
 // refusals is how many places a refusal names; the command lists them all.
