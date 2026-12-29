@@ -28,7 +28,8 @@ The bare view needs a `ci` section in the [settings file](settings.md):
   "repos": ["app", "site"],
   "github_minutes": 2000,
   "circleci": {"org_id": "00000000-0000-0000-0000-000000000000", "credits": 30000, "reset_day": 5},
-  "other_runners": ["linux-container"]
+  "other_runners": ["linux-container"],
+  "tool_cache": "~/ci/tool-cache"
 }
 ```
 
@@ -76,8 +77,21 @@ A called workflow runs on its caller's stages, with its caller's inputs.
 | `not in the stage table` | a job has no row |
 | `runs on an earlier stage` | a job or listed step can run on `push`, `batch` or `main` and its row does not say so; a row with `push` allows `batch` |
 | `no size label` | a self-hosted runner the job can get has no `small`, `medium` or `large` label |
-| `tools downloaded per job` | a step that can run on a self-hosted runner uses a toolchain setup action, `brew install`, `npm install -g` or `pip install` |
+| `tools downloaded per job` | a step that can run on a self-hosted runner uses a toolchain setup action, `brew install`, `npm install -g` or `pip install`; a `setup-go` or `setup-node` step is left out when its version is kept (below) |
 | `bad table row` | a row the audit cannot read |
+
+### Kept toolchains
+
+Where the pool gives each job a copy of one folder of toolchains, name that folder as `ci.tool_cache`. It is laid out as a runner's tool cache, `go/<version>/arm64` and `node/<version>/arm64`, each beside an `arm64.complete` file. The audit reads it on the computer it runs on, so where the setting is left out every setup step is reported, and a folder that cannot be read is also listed under `unread`.
+
+A step's version is its `go-version` or `node-version`, or what its version file holds on the default branch. It is kept when the folder has that version, or one starting with it: `22` and `22.x` take a kept 22.24.0, and `go 1.27` a kept 1.27.5. These are still reported:
+
+- no version named, `stable`, `lts/*`, `latest` or a range such as `^22` or `>=22`
+- a version or version file given by an expression, such as a matrix value
+- `check-latest: true`
+- an `architecture` the folder does not hold (`arm64` when the step names none)
+
+The audit does not check the folder against the pool's pinned digest, so a folder the pool refuses still counts.
 
 Rows that match no job or step are listed as `rows_matching_nothing` and do not fail the audit.
 
@@ -85,7 +99,7 @@ Heaviness is what the table says: a large job on `push` passes when its row list
 
 ### What it cannot see
 
-A condition that depends on a step's result counts as possibly true. A script that picks tests by what changed, `paths` filters, what a script downloads and a composite action's own steps and a workflow in another repository are not read; a job that calls one is listed as unread. Name a self-hosted runner that is not the pool in `ci.other_runners`, and its jobs need no size label.
+A step whose `if` rules out macOS by `runner.os` downloads nothing on the pool. A condition that depends on a step's result counts as possibly true. A script that picks tests by what changed, `paths` filters, what a script downloads and a composite action's own steps and a workflow in another repository are not read; a job that calls one is listed as unread. Name a self-hosted runner that is not the pool in `ci.other_runners`, and its jobs need no size label.
 
 ## What the figures mean
 
