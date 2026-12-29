@@ -32,19 +32,25 @@ type computer struct {
 	text  string
 	ran   [][]string
 	fails string
+	// private is what `gh-axi api repos/OWNER/NAME --jq .private` prints.
+	private string
 }
 
 func newComputer(t *testing.T) *computer {
-	c := &computer{}
+	c := &computer{private: "true"}
 	c.mac = mac{
 		state:   filepath.Join(t.TempDir(), "state", "battery.json"),
+		target:  filepath.Join(t.TempDir(), "battery.json"),
 		battery: func() (string, error) { return c.text, nil },
-		run: func(name string, args ...string) error {
+		run: func(name string, args ...string) (string, error) {
 			c.ran = append(c.ran, append([]string{name}, args...))
 			if name == c.fails {
-				return errors.New("failed")
+				return "", errors.New("failed")
 			}
-			return nil
+			if name == "gh-axi" && args[0] == "api" {
+				return c.private + "\n", nil
+			}
+			return "", nil
 		},
 	}
 	return c
@@ -60,11 +66,14 @@ func (c *computer) tick(t *testing.T, text string) []string {
 		t.Fatalf("tick exited %d: %s", code, out.String())
 	}
 	var said []string
-	for i := 0; i < len(c.ran); i += 2 {
-		if c.ran[i][0] != "/usr/bin/osascript" || !slices.Equal(c.ran[i+1], []string{"/usr/bin/afplay", "/System/Library/Sounds/Sosumi.aiff"}) {
+	for i, ran := range c.ran {
+		if ran[0] != "/usr/bin/osascript" {
+			continue
+		}
+		if i+1 == len(c.ran) || !slices.Equal(c.ran[i+1], []string{"/usr/bin/afplay", "/System/Library/Sounds/Sosumi.aiff"}) {
 			t.Fatalf("ran %q, want a notification then the sound", c.ran)
 		}
-		said = append(said, c.ran[i][len(c.ran[i])-1])
+		said = append(said, ran[len(ran)-1])
 	}
 	return said
 }
