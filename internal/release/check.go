@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -79,8 +80,16 @@ func saved(platform string, v *outside.Versions) Store {
 	return s
 }
 
+// releaseName is Google Play's name for a release, "<version code> (<version
+// name>)", which the snapshot holds as the version. A pre-release suffix on the
+// version name does not count: on the production track that version is public.
+var releaseName = regexp.MustCompile(`^\d+ \(([0-9.]+)(?:-[0-9A-Za-z.-]+)?\)$`)
+
 // storeVersion reads a version as a store writes it, which may leave off zeros.
 func storeVersion(s string) (Version, bool) {
+	if m := releaseName.FindStringSubmatch(s); m != nil {
+		s = m[1]
+	}
 	for n := strings.Count(s, "."); n < 2; n++ {
 		s += ".0"
 	}
