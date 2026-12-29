@@ -562,7 +562,7 @@ func TestCellRunsTheCommandAfterSetup(t *testing.T) {
 		code               int
 		stage, says        string
 	}{
-		{"passes", "", `greet && git log -1 --format=%an && cat code.go && echo "$NOTE"`, 0, "tests", "hello\nCI\npackage pkg // edited\nhello $(id)"},
+		{"passes", "", `read -r typed; echo "typed=[$typed]"; greet && git log -1 --format=%an && cat code.go && echo "$NOTE"`, 0, "tests", "typed=[]\nhello\nCI\npackage pkg // edited\nhello $(id)"},
 		{"fails", "", "echo before; exit 4", 4, "tests", "before"},
 		{"bad checksum", strings.Repeat("0", 64), "echo unreachable", 1, "setup", "FAILED"},
 	} {
@@ -605,8 +605,9 @@ func TestCellRunsTheCommandAfterSetup(t *testing.T) {
 			if err := json.Unmarshal(raw, &notebook); err != nil {
 				t.Fatal(err)
 			}
-			script := strings.Join(notebook.Cells[0].Source[1:], "") // without %%bash
+			script := strings.Join(notebook.Cells[0].Source[1:], "") // without %%shell, which also runs it with bash -c
 			cmd := exec.Command("bash", "-c", strings.ReplaceAll(script, "/content", content))
+			cmd.Stdin = strings.NewReader("waiting for a person\n")
 			// GIT_AUTHOR_NAME and friends outrank the identity the cell commits with.
 			cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
 			said, err := cmd.Output()
