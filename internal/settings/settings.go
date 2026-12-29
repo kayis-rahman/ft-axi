@@ -31,6 +31,7 @@ type Settings struct {
 	CI      *CI      `json:"ci,omitempty"`
 	// ColabTest is who may send test runs to Colab and within what spend.
 	ColabTest *ColabTest `json:"colab_test,omitempty"`
+	Codespace *Codespace `json:"codespace,omitempty"`
 	Guard     Guard      `json:"guard"`
 }
 
@@ -463,6 +464,39 @@ func LoadChat() (*Chat, error) {
 	// Without one, a small GPU would be rented and then have nothing to serve.
 	if smallest != 0 {
 		return nil, errors.New("one chat build needs min_gpu_mib 0")
+	}
+	return c, nil
+}
+
+// Codespace is the one repository `codespace` keeps a codespace of.
+type Codespace struct {
+	Repo string `json:"repo"`
+	// BudgetChecked is the day, as 2006-01-02, the account's $0 Codespaces
+	// budget that stops usage was seen. GitHub has no way to ask a personal
+	// account's budget, so create needs someone to have looked.
+	BudgetChecked string `json:"budget_checked,omitempty"`
+}
+
+var repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
+// LoadCodespace returns the codespace section.
+func LoadCodespace() (*Codespace, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	c := s.Codespace
+	if c == nil {
+		return nil, missing("codespace")
+	}
+	// The name goes into request paths.
+	if !repoName.MatchString(c.Repo) {
+		return nil, fmt.Errorf("codespace repo %q is not owner/name", c.Repo)
+	}
+	if c.BudgetChecked != "" {
+		if _, err := time.Parse(time.DateOnly, c.BudgetChecked); err != nil {
+			return nil, fmt.Errorf("codespace budget_checked %q is not a day such as 2006-01-02", c.BudgetChecked)
+		}
 	}
 	return c, nil
 }

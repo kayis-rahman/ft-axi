@@ -58,6 +58,7 @@
     ]
   },
   "guard": {"refuse_python": false},
+  "codespace": {"repo": "example/app", "budget_checked": "2026-01-02"},
   "ci": {
     "github_owner": "example",
     "repos": ["app", "other"],
@@ -77,12 +78,14 @@
 | `colab_test` | `ft-axi colab test`, `ft-axi test run` | `colab test` stops with an error and sends nothing; `test run` stays in the heavy-run line |
 | `stores` | `ft-axi outside stores`, `ft-axi timer stores` | it stops with an error; `outside check` does not need it |
 | `guard` | `ft-axi guard` | the Python rule is off |
+| `codespace` | `ft-axi codespace` | it stops with an error |
 | `ci` | `ft-axi ci` run bare | it stops with an error; `ci why`, `ci logs` and `ci audit --repo` do not need it |
 
 - `browser`: each profile needs its own `port`. With a `label` it also needs a `colour`, and no two profiles share either. `cache_dir` is a folder for profile caches on another drive; while it is missing, profiles cache inside themselves.
 - `cache`: `work_drive` holds `cache/`, `offload/`, `tmp/` and `Xcode/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out. The other five keys are off unless set; see [what they do](cache.md#build-folders-temporary-files-claude-history-and-low-space): `build_unused_hours` deletes a task's build folder under `BuildCache/`, `temp_days` empties old entries of the work drive's `tmp/`, `free_floor_gb` deletes early when a drive runs low (the internal disk where neither drive is named), `claude_history_days` deletes old Claude Code conversations, and `task_temp_warn_gb` warns, deleting nothing, when one Infinitary task's temporary folder passes that size. A copy of ft-axi built before these keys refuses a file that has them, so install first and add them after.
 - `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00.
 - `testlab`: all seven days are required.
+- `codespace`: `repo` is the `owner/name` whose codespace is kept. `budget_checked` is the day someone saw the account's $0 Codespaces budget that stops usage; `create` refuses without it. See [codespace](codespace.md). An older build refuses a file that has this section, so install first.
 - `ci`: `github_owner` and `repos` are required; `other_runners` are labels of self-hosted runners `ci audit` asks no size label of. See [CI checks](ci.md) for the rest; an older build refuses a file that has this section, so install first.
 - `chat`: `files` are one build's downloads, a split model's first part first. The build with the highest `min_gpu_mib` the GPU reaches is used; one build must have `0`. `loaded_mib` is graphics memory the smallest build fills, used to tell that the model is on the GPU.
 - `colab_test`: `repos` are the only repositories whose files `colab test` and `test run` may send, by the `owner/name` of their `origin` on GitHub. `first_account` (`"1"` or `"2"`) is asked first, `monthly_units` caps a calendar month and `account2_floor` is the balance left on the second account. Each tool is a `.zip` or tar archive unpacked into `$TOOLS/<name>` once per runtime after its `sha256` or `sha512` is checked; `apt` names Ubuntu packages; `env` values may name `$TOOLS` and `$PATH`. An older build refuses a file with this section, so install first.
