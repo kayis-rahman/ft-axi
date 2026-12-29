@@ -32,6 +32,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftflow"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftflowwalk"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftinstall"
+	"github.com/kayis-rahman/ft-axi/internal/tool/ftnames"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftpermit"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftrelease"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fttest"
@@ -59,6 +60,7 @@ var tools = []tool{
 	{"timer stores", &fmstorestimer.Spec, fmstorestimer.Main},
 	{"timer testlab", &fmtestlabtimer.Spec, fmtestlabtimer.Main},
 	{"guard", &fmguard.Spec, fmguard.Main},
+	{"names", &ftnames.Spec, ftnames.Main},
 	// Before "flow", which would otherwise take "walk" for its own action.
 	{"flow walk", &ftflowwalk.Spec, ftflowwalk.Main},
 	{"flow", &ftflow.Spec, ftflow.Main},
@@ -81,7 +83,7 @@ var late = []tool{
 	{"timer update", &ftupdate.Spec, func(args []string) { ftupdate.Main(args, oldNames()) }},
 }
 
-const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks and a GitHub codespace. Cache trimming also runs on Linux."
+const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks, a private-name check before a push and a GitHub codespace. Cache trimming also runs on Linux."
 
 func main() {
 	name := filepath.Base(os.Args[0])

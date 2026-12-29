@@ -7,6 +7,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -148,7 +149,9 @@ func TestTheHomeViewReadsThisMacAndChangesNothing(t *testing.T) {
 		"testlab_timer:\n  installed: false\n",
 		"update_timer:\n  installed: false\n",
 		"flow_credits: 0 recorded\n",
-		"areas[20]{area,old_name}:\n  sim,fm-sim\n",
+		"private_names:\n  check: \"off: no guard.private_names section in the settings file\"\n",
+		fmt.Sprintf("areas[%d]{area,old_name}:\n  sim,fm-sim\n", len(tools)+len(late)),
+		"  names,none\n",
 		"cache,fm-cache\n",
 		"  flow walk,none\n",
 		"  flow,none\n",

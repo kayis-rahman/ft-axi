@@ -156,7 +156,7 @@ func TestAFailedCandidateGivesEveryReason(t *testing.T) {
 	a.git("tag", "v1.0.1", "v1.0.0")
 	path := snapshot(t, listing("Google Play", outside.Versions{State: "read",
 		Production: &outside.Version{Version: "1.1.0", Build: "26122899"}}))
-	out := a.candidate(h, 1, "--stores", path, "--app", "Wool")
+	out := a.candidate(h, 1, "--stores", path, "--app", "Orchard")
 	has(t, out, "candidate: fail\n", "reasons[",
 		"build 26122814 is not above the android store's highest, 26122899",
 		"is not above 1.1.0, released on the android store",

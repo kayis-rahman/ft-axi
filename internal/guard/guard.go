@@ -1,5 +1,6 @@
 // Package guard decides whether a shell command line sleeps too long, could sign
-// in to Apple or, where the settings ask, runs kept Python.
+// in to Apple or, where the settings ask, runs kept Python or pushes a private
+// name to a public repository.
 package guard
 
 import (
@@ -74,16 +75,18 @@ const unknown = "\uFFFD"
 // the directory the call runs in, used to tell a script kept in a repository
 // from a throwaway one outside it; when empty the guard uses its own directory.
 // A line it cannot parse, and a program or argument it cannot read, is let
-// through: the guard must never stop a command it does not understand.
+// through: the guard must never stop a command it does not understand. A push to
+// a public repository is the exception: once the guard reads where it goes, it
+// refuses what it cannot check.
 //
 // A background call may sleep: it holds no turn, and waits that retry every few
-// minutes run that way. The other rules hold either way. The Python rule holds
-// only where rules asks for it.
+// minutes run that way. The other rules hold either way. The Python rule and the
+// private-name check hold only where rules asks for them.
 func Check(cwd, command string, background bool, rules settings.Guard) string {
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	return check(shell{cwd: resolvePath(cwd), refusePython: rules.RefusePython}, command, background, 0)
+	return check(shell{cwd: resolvePath(cwd), refusePython: rules.RefusePython, names: rules.PrivateNames}, command, background, 0)
 }
 
 // shell is what the guard knows of the shell a command runs in.
@@ -91,6 +94,8 @@ type shell struct {
 	cwd          string // "" when unknown
 	noAutoLogin  bool   // asc's switch is exported with a value asc reads as on
 	refusePython bool
+	names        *settings.PrivateNames
+	committed    bool // an earlier command on the line makes commits
 }
 
 func check(sh shell, command string, background bool, depth int) string {
@@ -118,6 +123,8 @@ func checkStmts(sh *shell, stmts []*syntax.Stmt, background bool, depth int) str
 }
 
 func checkStmt(sh *shell, stmt *syntax.Stmt, background bool, depth int) string {
+	// After the statement, so a command is judged by what ran before it.
+	defer func() { sh.committed = sh.committed || commits(stmt) }()
 	switch cmd := stmt.Cmd.(type) {
 	case *syntax.BinaryCmd:
 		switch cmd.Op {
@@ -351,6 +358,8 @@ func checkWords(sh shell, words []string, background bool, depth int) string {
 			return sleepReason
 		}
 		return ""
+	case name == "git":
+		return checkGit(sh, args)
 	case name == "asc":
 		return checkASC(sh.noAutoLogin, args)
 	case name == "eval":
