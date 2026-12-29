@@ -19,7 +19,7 @@ func audit(ctx context.Context, c *ci.Client, call *axi.Call, d *toon.Doc) (int,
 		other = cfg.OtherRunners
 	}
 	if repo := call.String("repo"); repo != "" {
-		if !repoName.MatchString(repo) || strings.Contains(repo, "..") {
+		if !ci.IsRepo(repo) {
 			return 0, nil, axi.Usagef("--repo %q is not OWNER/NAME", repo)
 		}
 		repos = []string{repo}

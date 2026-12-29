@@ -156,11 +156,12 @@ Record the Google Flow credit balance seen for an account. It opens no browser.
 
 ## release
 
-Give an app's builds one version and build number on iOS and Android, check them before an upload and gather release notes. Only set-xcode-number reaches a store.
+Give an app's builds one version and build number on iOS and Android, check them before an upload, gather release notes and prepare a release candidate. Only set-xcode-number reaches a store.
 
 - `ft-axi release number [flags]`: print the version and build number of the commit checked out
 - `ft-axi release stamp [file...] [flags]`: write the version and number into export_presets.cfg and project.pbxproj files
 - `ft-axi release check [flags]`: refuse a build number not above each store's highest, a released version and a change without a note
+- `ft-axi release candidate [flags]`: pick the newest commit whose named checks passed, gather its notes, draft the store text, list changes without a note and run the store check: pass or fail
 - `ft-axi release set-xcode-number [flags]`: set an Xcode Cloud product's next build number to the commit's, before its build is started
 - `ft-axi release notes [flags]`: gather the change notes by epic
 

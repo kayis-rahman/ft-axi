@@ -21,7 +21,8 @@ import (
 )
 
 // Flag is one flag of a command. Def gives its type: string, bool, int, int64,
-// float64 or time.Duration.
+// float64, time.Duration, or []string for a flag given once
+// per value.
 type Flag struct {
 	Name  string
 	Value string // placeholder in help, empty for a bool
@@ -74,6 +75,14 @@ func (c *Call) Int(name string) int                { return c.value(name).(int) 
 func (c *Call) Int64(name string) int64            { return c.value(name).(int64) }
 func (c *Call) Float(name string) float64          { return c.value(name).(float64) }
 func (c *Call) Duration(name string) time.Duration { return c.value(name).(time.Duration) }
+func (c *Call) Strings(name string) []string       { return c.value(name).([]string) }
+
+// list keeps every value of a repeated flag, as one may hold a comma.
+type list []string
+
+func (l *list) String() string     { return strings.Join(*l, ", ") }
+func (l *list) Set(v string) error { *l = append(*l, v); return nil }
+func (l *list) Get() any           { return []string(*l) }
 
 // Given reports whether the flag was on the command line.
 func (c *Call) Given(name string) bool {
@@ -170,6 +179,8 @@ func (t *Tool) parse(cmd *Command, args []string) (*Call, error) {
 			fs.Float64(f.Name, d, "")
 		case time.Duration:
 			fs.Duration(f.Name, d, "")
+		case []string:
+			fs.Var(new(list), f.Name, "")
 		default:
 			return nil, fmt.Errorf("flag %s has no type", f.Name)
 		}
@@ -267,7 +278,7 @@ func (t *Tool) CommandHelp(c *Command) string {
 				name += " " + f.Value
 			}
 			def := ""
-			if d := fmt.Sprint(f.Def); f.Value != "" && d != "" && d != "0" && d != "0s" {
+			if d := fmt.Sprint(f.Def); f.Value != "" && d != "" && d != "0" && d != "0s" && d != "[]" {
 				def = " (default " + d + ")"
 			}
 			fmt.Fprintf(&b, "  %-20s %s%s\n", name, t.fill(f.Help), def)

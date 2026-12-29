@@ -15,7 +15,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi outside` | prints what changed in App Store review and scheduled GitHub workflows, and your apps' status on each store; `--save` adds reviews, feedback, messages, comments and the App Store's and Google Play's nightly and production versions |
 | `ft-axi flow` | keeps the Google Flow credit balance you saw for an account; it opens no browser |
 | `ft-axi flow walk` | makes a Google Flow video of a walk from a preview video: restyled stills, clips between them and room names ([docs/flow-walk.md](docs/flow-walk.md)) |
-| `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload, sets Xcode Cloud's next build number and gathers release notes ([docs/release.md](docs/release.md)) |
+| `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload, sets Xcode Cloud's next build number, gathers release notes and prepares a release candidate ([docs/release.md](docs/release.md)) |
 | `ft-axi ci` | shows the jobs waiting for a runner and the free CI quota left, why a pull request check ran where it did, the failing lines of its log, and where workflows miss a project's stage table; `ci status` says whether a job is running under GitHub's runner or OpenRunner ([docs/ci.md](docs/ci.md)) |
 | `ft-axi stats` | token and review figures for agent tasks |
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
@@ -49,7 +49,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 | `outside` | `asc` for the App Store, `gh` for workflows |
 | `timer nightly`, `timer testlab` | `gh`, signed in, and their settings sections |
 | `timer stores` | `asc` for the App Store, and a `stores` section |
-| `release` | Git; `set-xcode-number` also needs [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). It also runs in CI without installing ([docs/release.md](docs/release.md)) |
+| `release` | Git; `candidate` also needs [`gh`](https://cli.github.com), `set-xcode-number` also needs [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). It also runs in CI without installing ([docs/release.md](docs/release.md)) |
 | `ci` | `gh`, signed in; `circleci`, signed in, for CircleCI; a `ci` settings section for the bare view |
 
 ## More docs
