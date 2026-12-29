@@ -63,8 +63,8 @@ func appStoreVersions(ctx context.Context, app string) *Versions {
 	return &Versions{State: stateRead, Nightly: nightly, Production: production}
 }
 
-// resource is one entry of an App Store Connect answer, with what the two
-// version reads use of it.
+// resource is one entry of an App Store Connect answer, with what the version
+// and tester reads use of it.
 type resource struct {
 	Type       string `json:"type"`
 	ID         string `json:"id"`
@@ -76,9 +76,14 @@ type resource struct {
 		Created       string `json:"createdDate"`
 		State         string `json:"appVersionState"`
 		OldState      string `json:"appStoreState"`
+		// A beta group's and a beta tester's. The address is compared and never
+		// kept.
+		Internal bool   `json:"isInternalGroup"`
+		Email    string `json:"email"`
+		Install  string `json:"state"`
 	} `json:"attributes"`
 	Relationships map[string]struct {
-		// An object for the two relationships read here; others hold a list.
+		// An object or a list, by the relationship.
 		Data json.RawMessage `json:"data"`
 	} `json:"relationships"`
 }
@@ -166,4 +171,19 @@ func releasedVersion(ctx context.Context, app string) (*Version, error) {
 	}
 	build, _ := a.related(*live, "build")
 	return &Version{Version: live.Attributes.VersionString, Build: build.Attributes.Version}, nil
+}
+
+// relatedIDs are the IDs r points to by the named list relationship; false
+// when the answer does not say.
+func (r resource) relatedIDs(name string) (ids []string, ok bool) {
+	var to []struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(r.Relationships[name].Data, &to) != nil || to == nil {
+		return nil, false
+	}
+	for _, t := range to {
+		ids = append(ids, t.ID)
+	}
+	return ids, true
 }

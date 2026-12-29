@@ -1,0 +1,115 @@
+{
+  "data": [
+    {
+      "type": "betaTesters",
+      "id": "tester-1",
+      "attributes": {
+        "appDevices": [
+          {
+            "model": "iPhone15_3",
+            "platform": "IOS",
+            "osVersion": "26.2",
+            "appBuildVersion": "1.0 (42)"
+          }
+        ],
+        "email": "inside@example.org",
+        "firstName": "Tester",
+        "inviteType": "EMAIL",
+        "lastName": "1",
+        "state": "INSTALLED"
+      },
+      "relationships": {
+        "betaGroups": {
+          "meta": {
+            "paging": {
+              "total": 1,
+              "limit": 10
+            }
+          },
+          "data": [
+            {
+              "type": "betaGroups",
+              "id": "group-internal"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "betaTesters",
+      "id": "tester-2",
+      "attributes": {
+        "appDevices": [
+          {
+            "model": "iPhone15_3",
+            "platform": "IOS",
+            "osVersion": "26.2",
+            "appBuildVersion": "1.0 (42)"
+          }
+        ],
+        "email": null,
+        "firstName": "Tester",
+        "inviteType": "PUBLIC_LINK",
+        "lastName": null,
+        "state": "INSTALLED"
+      },
+      "relationships": {
+        "betaGroups": {
+          "meta": {
+            "paging": {
+              "total": 1,
+              "limit": 10
+            }
+          },
+          "data": [
+            {
+              "type": "betaGroups",
+              "id": "group-external"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "betaTesters",
+      "id": "tester-3",
+      "attributes": {
+        "appDevices": [
+          {
+            "model": "iPhone15_3",
+            "platform": "IOS",
+            "osVersion": "26.2",
+            "appBuildVersion": "1.0 (42)"
+          }
+        ],
+        "email": "invited@example.org",
+        "firstName": null,
+        "inviteType": "EMAIL",
+        "lastName": null,
+        "state": "INSTALLED"
+      },
+      "relationships": {
+        "betaGroups": {
+          "meta": {
+            "paging": {
+              "total": 1,
+              "limit": 10
+            }
+          },
+          "data": [
+            {
+              "type": "betaGroups",
+              "id": "group-external"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "meta": {
+    "paging": {
+      "total": 3,
+      "limit": 200
+    }
+  }
+}

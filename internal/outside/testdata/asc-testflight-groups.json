@@ -1,0 +1,46 @@
+{
+  "data": [
+    {
+      "type": "betaGroups",
+      "id": "group-internal",
+      "attributes": {
+        "name": "Team",
+        "createdDate": "2026-10-11T14:11:22.414Z",
+        "isInternalGroup": true,
+        "hasAccessToAllBuilds": false,
+        "publicLinkEnabled": null,
+        "publicLinkId": null,
+        "publicLinkLimitEnabled": null,
+        "publicLinkLimit": null,
+        "publicLink": null,
+        "feedbackEnabled": true,
+        "iosBuildsAvailableForAppleSiliconMac": true,
+        "iosBuildsAvailableForAppleVision": true
+      }
+    },
+    {
+      "type": "betaGroups",
+      "id": "group-external",
+      "attributes": {
+        "name": "Testers",
+        "createdDate": "2026-10-25T14:03:52.929Z",
+        "isInternalGroup": false,
+        "hasAccessToAllBuilds": null,
+        "publicLinkEnabled": false,
+        "publicLinkId": "XXXXXXXX",
+        "publicLinkLimitEnabled": true,
+        "publicLinkLimit": 100,
+        "publicLink": "https://testflight.apple.com/join/XXXXXXXX",
+        "feedbackEnabled": true,
+        "iosBuildsAvailableForAppleSiliconMac": true,
+        "iosBuildsAvailableForAppleVision": true
+      }
+    }
+  ],
+  "meta": {
+    "paging": {
+      "total": 2,
+      "limit": 200
+    }
+  }
+}

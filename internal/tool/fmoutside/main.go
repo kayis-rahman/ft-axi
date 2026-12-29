@@ -31,7 +31,7 @@ var Spec = axi.Tool{
 		{Name: "stores", Summary: "read each app in the settings file on each store it is on, and say when each was read",
 			Flags: []axi.Flag{
 				{Name: "json", Def: false, Help: "print JSON, for a panel or another program"},
-				{Name: "save", Def: false, Help: "also read reviews, tester feedback, App Review messages, comments and App Store versions, and save the snapshot"},
+				{Name: "save", Def: false, Help: "also read reviews, tester feedback, App Review messages, comments, versions and numbers, and save the snapshot"},
 			},
 			Examples: []string{"{} stores", "{} stores --json", "{} stores --save"}},
 	},
@@ -62,11 +62,14 @@ iOS version on sale) with "asc builds list" and "asc versions list" (the API key
 "play_key_file" in the settings it also reads, for each app on Google Play, the releases of its
 production, open, closed and internal tracks, from them its nightly (the published testing release
 with the highest version code) and production (the same on the production track), and the reviews in the account's monthly reports ("play_reports_bucket"), which
-Google writes 3 to 7 days late. Without the key Google Play versions are "pending", which is not
+Google writes 3 to 7 days late. It also saves counts: for Google Play, the new devices and
+store page visitors of 28 days and the installed active devices, from the account's installs and
+store performance reports; for the App Store, the testers who have the app installed from
+TestFlight, as ours (internal testers and "our_testers" in the settings) and others. Without the key Google Play versions are "pending", which is not
 unread. It only reads and posts no reply. It saves all of it in
 ~/Library/Application Support/fm-stores/: snapshot.json, one history/DAY.json a day and seen.json,
 readable by the owner only. An item is "new" in the first read that shows it. A listing status,
-its versions or a source that cannot be read has state "unread" and keeps what it last showed,
+its versions, its numbers or a source that cannot be read has state "unread" and keeps what it last showed,
 marked stale. No tester email address is kept. With --json it prints the snapshot. It exits 1 if anything is unread;
 the snapshot is saved all the same. "ft-axi timer stores" runs it daily and reads again after 5, 30
 and 120 minutes what failed, here or in its own read.
@@ -157,7 +160,7 @@ func saveStores(asJSON bool, out io.Writer) int {
 		return 0
 	}
 	var d toon.Doc
-	var stores, sources, versions [][]any
+	var stores, sources, versions, numbers [][]any
 	for _, l := range snap.Stores {
 		detail, _ := axi.Truncate(l.Detail, 300)
 		why, _ := axi.Truncate(l.Why, 300)
@@ -165,6 +168,14 @@ func saveStores(asJSON bool, out io.Writer) int {
 		if v := l.Versions; v != nil {
 			why, _ := axi.Truncate(v.Why, 300)
 			versions = append(versions, []any{l.App, l.Store, v.State, v.Nightly.String(), v.Production.String(), why})
+		}
+		if n := l.Numbers; n != nil {
+			why, _ := axi.Truncate(n.Why, 300)
+			var ours, others any = "", ""
+			if t := n.Testers; t != nil {
+				ours, others = t.Ours, t.Others
+			}
+			numbers = append(numbers, []any{l.App, l.Store, n.State, value(n.NewDevices), value(n.PageVisitors), value(n.ActiveDevices), ours, others, why})
 		}
 		for _, s := range l.Sources {
 			fresh := 0
@@ -180,6 +191,7 @@ func saveStores(asJSON bool, out io.Writer) int {
 	d.Field("saved", axi.Tilde(keeper.Path()))
 	d.Table("stores", "none", []string{"app", "store", "status", "detail", "state", "why"}, stores)
 	d.Table("versions", "none", []string{"app", "store", "state", "nightly", "production", "why"}, versions)
+	d.Table("numbers", "none", []string{"app", "store", "state", "new_devices", "page_visitors", "active_devices", "testers_ours", "testers_others", "why"}, numbers)
 	d.Table("sources", "none", []string{"app", "store", "source", "state", "items", "new", "why"}, sources)
 	if _, err := io.WriteString(out, d.String()); err != nil {
 		return axi.Fail(out, err)
@@ -188,6 +200,14 @@ func saveStores(asJSON bool, out io.Writer) int {
 		return axi.Fail(out, fmt.Errorf("%d reads failed", n))
 	}
 	return 0
+}
+
+// value is the number of a count, "" for none.
+func value(c *outside.Count) any {
+	if c == nil {
+		return ""
+	}
+	return c.Value
 }
 
 func save() (outside.Snapshot, outside.Keeper, error) {

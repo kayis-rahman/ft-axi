@@ -1,6 +1,6 @@
 # Stores timer
 
-`ft-axi timer stores` (`bin/fm-stores-timer`) saves, once a day from 7:00 in the time zone the [settings file](settings.md) names, what each store says about your apps, and reads again what failed. A panel or another program reads the file. Nothing is submitted, published or replied to.
+`ft-axi timer stores` (`bin/fm-stores-timer`) saves, once a day from 7:00 in the time zone the [settings file](settings.md) names, what each store says about your apps and how many use them, and reads again what failed. A panel or another program reads the file. Nothing is submitted, published or replied to.
 
 ## Commands
 
@@ -40,9 +40,32 @@ Each App Store and Google Play listing also has `versions`. **Nightly** is the n
 
 While App Review has open issues, the App Store status says whose turn it is: `reply owed` when the newest message of a thread is Apple's, `waiting on Apple` when it is yours, as in `REJECTED, reply owed`. Messages never read leave the status plain.
 
+## Numbers
+
+Each App Store listing, and each Google Play listing read with a key, also has `numbers`: counts only.
+
+```json
+"numbers": {"state": "read",
+  "new_devices": {"value": 9, "from": "2025-12-01", "to": "2025-12-28", "read_at": "2026-01-01T07:00:00Z"},
+  "page_visitors": {"value": 10, "from": "2025-12-01", "to": "2025-12-28", "read_at": "2026-01-01T07:00:00Z"},
+  "active_devices": {"value": 6, "to": "2025-12-28", "read_at": "2026-01-01T07:00:00Z"}}
+```
+
+```json
+"numbers": {"state": "read", "testers": {"ours": 1, "others": 2, "read_at": "2026-01-01T07:00:00Z"}}
+```
+
+- `new_devices` (Google Play): the daily device installs of the installs report, added up over 28 days.
+- `page_visitors` (Google Play): the store listing visitors of the store performance report by country, added up over the same days.
+- `active_devices` (Google Play): the devices the app is installed on, on the newest day of the installs report.
+- Google writes these reports days late and leaves out a day with nothing to say. The 28 days end on the newest date in either report, so `to` says how old a number is. The reports include your own devices.
+- `testers` (App Store): the TestFlight testers whose state is installed, by `asc` with its API key. `ours` are those in one of the app's internal groups or whose address is in `our_testers` in the [settings file](settings.md); `others` are the rest. A tester who joined by public link has no address, so they count as others unless they are in an internal group. No name or address is saved.
+- A number the store holds nothing for is missing.
+- With `state` `unread`, `why` says what failed. Each number that could not be read stays with the time it was read, and the whole of `numbers` is [retried](#retries) like a source. It changes nothing about the reviews, versions or status. When the installs reports cannot be read, `page_visitors` is kept too, since its days are not known.
+
 ## Google Play with a key
 
-With `play_key_file` and `play_reports_bucket` in the [settings file](settings.md), each Play listing has its [versions](#versions) and two more sources.
+With `play_key_file` and `play_reports_bucket` in the [settings file](settings.md), each Play listing has its [versions](#versions), its [numbers](#numbers) and two more sources.
 
 - `releases`: each release on the production, open testing (`beta`), closed testing (`alpha`) and internal tracks with its review state, such as `IN_REVIEW`, `NOT_APPROVED` or `PUBLISHED`. A release that is neither published nor a draft is also named in the status, as in `not public, alpha IN_REVIEW`, and in the listing's `pending`. While the releases cannot be read, that stays for as long as the public page answers the same. An item is new again when its state changes. Custom testing tracks are not read: listing them would need an edit, which is a write.
 - `reviews`: the newest 200 reviews from the monthly reports in the account's Cloud Storage bucket, which Google writes 3 to 7 days late. They carry no reviewer name.
@@ -81,7 +104,7 @@ The key is a Google Cloud service account invited in Play Console with only the 
 
 ## Retries
 
-A listing status, its versions or a source that could not be read is read again 5, 30 and 120 minutes after it failed, each on its own, and nothing else is. After the third retry it waits for the next full read, the next day's or a Refresh, which starts the three again. The times are kept in the snapshot, so they also follow a Refresh that failed, and they run before 7:00 too. When no listing's status at all could be read, the whole read is made again at every tick instead (see [rules](#rules)). A retry that comes due while the Mac sleeps runs when it wakes, and the one after it keeps its distance from that.
+A listing status, its versions, its numbers or a source that could not be read is read again 5, 30 and 120 minutes after it failed, each on its own, and nothing else is. After the third retry it waits for the next full read, the next day's or a Refresh, which starts the three again. The times are kept in the snapshot, so they also follow a Refresh that failed, and they run before 7:00 too. When no listing's status at all could be read, the whole read is made again at every tick instead (see [rules](#rules)). A retry that comes due while the Mac sleeps runs when it wakes, and the one after it keeps its distance from that.
 
 ## Rules
 
