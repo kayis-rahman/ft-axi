@@ -331,6 +331,20 @@ func note(a app, name, kind, epic, text string) {
 	a.write("release-notes/changes/"+name+".json", `{"kind": "`+kind+`", "epic": "`+epic+`", "note": "`+text+`"}`)
 }
 
+func TestANoteFileWithAChangeNoteIsAcceptedAndGatheredForPlayers(t *testing.T) {
+	a := newApp(t)
+	a.git("switch", "-q", "-c", "change")
+	a.write("release-notes/changes/bridge.json", `{"kind": "fix", "epic": "Levels", "note": "The bridge holds.", "change": "Stop the bridge dropping players."}`)
+	a.write("release-notes/changes/ci.json", `{"none": "Only the build scripts changed.", "change": "Build from one script."}`)
+	a.commit("2026-12-28T09:00:00Z", "fix: the bridge")
+
+	has(t, a.run(0, "check", "--base", "main"), "check: passed")
+	a.run(0, "notes", "--out", "notes.txt")
+	if got, want := a.read("notes.txt"), "Levels\n- Fixed: The bridge holds.\n"; got != want {
+		t.Errorf("notes:\n%swant:\n%s", got, want)
+	}
+}
+
 func TestNotesAreGatheredByEpicSinceTheLastUploadOrRelease(t *testing.T) {
 	a := newApp(t)
 	note(a, "first", "feature", "Levels", "Three worlds.")

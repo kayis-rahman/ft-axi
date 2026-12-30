@@ -14,13 +14,14 @@ import (
 // NotesDir holds one note file for each change.
 const NotesDir = "release-notes/changes"
 
-// Note is what one change's file says: what people will notice, or why they
-// will notice nothing.
+// Note is what one change's file says: what people will notice (or why they
+// will notice nothing), and the line for the developer changelog.
 type Note struct {
-	Kind string `json:"kind,omitempty"`
-	Epic string `json:"epic,omitempty"`
-	Note string `json:"note,omitempty"`
-	None string `json:"none,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+	Epic   string `json:"epic,omitempty"`
+	Note   string `json:"note,omitempty"`
+	Change string `json:"change,omitempty"`
+	None   string `json:"none,omitempty"`
 }
 
 // kinds are the kinds of note, in the order a gathered text lists them.
@@ -49,11 +50,12 @@ func parseNote(data []byte) (Note, error) {
 		return n, fmt.Errorf("more than one note")
 	}
 	n.Kind, n.Epic = strings.TrimSpace(n.Kind), strings.TrimSpace(n.Epic)
-	n.Note, n.None = strings.TrimSpace(n.Note), strings.TrimSpace(n.None)
+	n.Note, n.Change = strings.TrimSpace(n.Note), strings.TrimSpace(n.Change)
+	n.None = strings.TrimSpace(n.None)
 	switch {
 	case n.None != "":
 		if n.Kind != "" || n.Epic != "" || n.Note != "" {
-			return n, fmt.Errorf(`"none" gives the reason for no note, so it stands alone`)
+			return n, fmt.Errorf(`"none" gives the reason for no player note, so it takes no "kind", "epic" or "note"`)
 		}
 	case kindRank(n.Kind) < 0:
 		return n, fmt.Errorf(`"kind" must be one of %s, got %q`, strings.Join(kindNames(), ", "), n.Kind)
@@ -61,6 +63,9 @@ func parseNote(data []byte) (Note, error) {
 		return n, fmt.Errorf(`a note needs "epic" and "note", or "none" with the reason for no note`)
 	case strings.ContainsAny(n.Epic+n.Note, "\r\n"):
 		return n, fmt.Errorf("a note is one line")
+	}
+	if strings.ContainsAny(n.Change, "\r\n") {
+		return n, fmt.Errorf("a change note is one line")
 	}
 	return n, nil
 }
