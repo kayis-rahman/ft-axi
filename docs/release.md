@@ -71,13 +71,13 @@ It sets the product's next build number to the commit's, using [`asc`](https://g
 Each change adds one file, `release-notes/changes/<name>.json`, holding either what people will notice:
 
 ```json
-{"kind": "fix", "epic": "Levels", "note": "The bridge in the third world no longer drops you."}
+{"kind": "fix", "epic": "Levels", "note": "The bridge in the third world no longer drops you.", "change": "Stop the bridge dropping players on the third world."}
 ```
 
 or why they will notice nothing:
 
 ```json
-{"none": "Only the build scripts changed."}
+{"none": "Only the build scripts changed.", "change": "Build from one script."}
 ```
 
-`kind` is `feature`, `improvement`, `fix` or `removal`. `epic` groups the gathered text. `note` is one plain line.
+`kind` is `feature`, `improvement`, `fix` or `removal`. `epic` groups the gathered text. `note` is one plain line for players. `change` is an optional one-line note for the developer changelog, and may sit beside the player note or beside `none`.
