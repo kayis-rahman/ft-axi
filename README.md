@@ -19,6 +19,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi release` | gives an app's builds one version and build number on iOS and Android, refuses an unsafe upload, sets Xcode Cloud's next build number, gathers release notes and prepares a release candidate ([docs/release.md](docs/release.md)) |
 | `ft-axi ci` | shows the jobs waiting for a runner and the free CI quota left, why a pull request check ran where it did, the failing lines of its log, and where workflows miss a project's stage table; `ci status` says whether a job is running under GitHub's runner or OpenRunner ([docs/ci.md](docs/ci.md)) |
 | `ft-axi codespace` | creates, starts, stops, deletes and shows the one GitHub codespace of a repository ([docs/codespace.md](docs/codespace.md)) |
+| `ft-axi cloud` | sends a task's coding to a Claude Code cloud session and fetches the branch it pushes ([docs/cloud.md](docs/cloud.md)) |
 | `ft-axi stats` | token and review figures for agent tasks |
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
@@ -56,11 +57,12 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 | `release` | Git; `candidate` also needs [`gh`](https://cli.github.com), `set-xcode-number` also needs [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). It also runs in CI without installing ([docs/release.md](docs/release.md)) |
 | `ci` | `gh`, signed in; `circleci`, signed in, for CircleCI; a `ci` settings section for the bare view |
 | `codespace` | `gh-axi`, signed in with the `codespace` scope; a `codespace` settings section |
+| `cloud` | `claude`, signed in with a claude.ai account, and `git`; a `cloud` settings section |
 
 ## More docs
 
 - [Installing](docs/install.md), [settings](docs/settings.md) and [AXI conventions](docs/axi.md)
-- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md), [Flow credit balance](docs/flow.md), [codespace](docs/codespace.md)
+- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md), [Flow credit balance](docs/flow.md), [codespace](docs/codespace.md), [Claude cloud sessions](docs/cloud.md)
 - [Simulator lease](docs/sim.md), [browser profiles](docs/browser.md), [Lightpanda](docs/lightpanda.md)
 - [Contact sheets](docs/sheet.md), [memory](docs/memory.md), [stats](docs/stats.md), [outside checks](docs/outside.md), [fm-guard hook](docs/guard.md), [private names](docs/private-names.md)
 - Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md)
