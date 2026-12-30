@@ -14,14 +14,24 @@ Use it with your task key as `--owner`:
 
 1. `bin/fm-brave-profile start work` prints `profile`, `state` (`started` or `reused`) and `url`. It is headless by default; `--headed` opens a window only when the profile was down. To see a running one, use `show`, below.
 2. Attach your CDP client to `bin/fm-brave-profile url work`, never to a port you remember: a Brave already running may answer on another one. Agents drive the tab with agent-browser, below; a script uses `chromium.connectOverCDP(url)` in playwright. The profile's sign-ins are already in it.
-3. `bin/fm-brave-profile tab open work <page> --owner <key>` opens a background tab and prints its id (the CDP target id); drive that tab. If your driver made the tab itself, record it with `tab add work <id> --owner <key>`.
+3. `bin/fm-brave-profile tab open work <page> --owner <key>` opens a background tab and prints its id (the CDP target id); drive that tab. With agent-browser, add `--session <key>` and it is attached to the tab for you. If your driver made the tab itself, record it with `tab add work <id> --owner <key>`.
 4. `tab close <id> --owner <key>` when the step is done. `tab keep <id> --owner <key>` leaves a tab open for a person. `tab list --owner <key>` shows yours.
-5. Your first tab registers `tab close-all --owner <key>` with `infinitary-stops-axi`, so what is left closes when the task ends. If it prints a warning with that command instead, run it yourself before you finish.
-6. `bin/fm-brave-profile status` shows which profiles are up, on which port, and whether each is hidden or a window.
+5. A task's tab registers `tab close-all --owner <key>` with `infinitary-stops-axi` unless the task's stop list already has it, so what is left closes when the task ends. If it prints a warning with that command instead, run it yourself before you finish.
+6. `bin/fm-brave-profile status` shows which profiles are up, on which port, whether each is hidden or a window, and how many open tabs are on no list, by site (never a path or title). It changes nothing.
 
 A script outside a task passes `--pid` with its own process id and closes its tabs itself; once that process is gone, the next `tab` command closes what it left unkept.
 
-The keeper closes only listed tabs and the popups they opened, never a profile's last tab (it opens a blank one first) and never a browser; only `show` and `hide` quit one, to start it again. It does not stop a raw driver from using another task's tab, and a tab opened around it is never closed by it. The list is `~/.local/state/fm-brave-profile/tabs.json`; change it only through the command.
+The keeper closes listed tabs and the popups they opened, and the strays below, never a profile's last tab (it opens a blank one first) and never a browser; only `show` and `hide` quit one, to start it again. It does not stop a raw driver from using another task's tab. The list is `~/.local/state/fm-brave-profile/tabs.json`; change it only through the command.
+
+## Stray tabs
+
+A tab nobody listed, such as the blank one a launch adds or one a driver opened itself, is closed by a later `tab close-all`, only in a profile that is hidden, has no other owner's unkept listed tab open and has no other program connected:
+
+- A blank or new-tab page closes at once. The profile's only tab is left as it is.
+- A website (`http` or `https`) tab closes once a `close-all` first saw it more than 24 hours ago, whatever it holds: **a half-filled page there is lost.** Brave keeps no tab's age, so the day starts at that first sight and starts again after a restart.
+- Kept tabs, popups of a tab that is still open, Brave's own pages, files, and every tab in a window stay.
+
+To keep a page open for a person, list it: `tab add work <id> --owner <key> --keep`.
 
 ## Show a browser to a person
 
@@ -43,10 +53,15 @@ npm install -g --prefix ~/.local agent-browser@0.45.1
 
 Never run `upgrade` or `install`.
 
-Name the session after your task key, which also lets `close-all` stop its background helper:
+Name the session after your task key, which also lets `close-all` stop its background helper. `tab open` attaches it to the new tab:
 
 ```sh
-id=$(bin/fm-brave-profile tab open work <page> --owner <key>)
+id=$(bin/fm-brave-profile tab open work <page> --owner <key> --session <key>)
+```
+
+`--session` must be the `--owner` key. If the driver cannot be attached, the tab is closed again and the command fails. It runs these two, which you run yourself for a tab you already have:
+
+```sh
 agent-browser --session <key> --cdp "$(bin/fm-brave-profile url work)" --idle-timeout 30m tab "$id"
 agent-browser --session <key> --pin-tab get title   # now a closed tab is an error, not a jump to another tab
 ```
@@ -61,7 +76,7 @@ Read only what the job needs; a whole `snapshot` of a long page can be tens of t
 - A saved flow (experimental: `--capture flow` on the first command, `flow save <name>`, `flow run <name>`) is worth keeping only if a run returns the data the job needs from a public page. `verified` does not show that: one on a search page replayed a telemetry request. Delete any other (`~/.agent-browser/flows/<site>/<name>.json`).
 
 - Always give `screenshot` an absolute path in your task's own evidence or temporary folder, in quotes, never a bare or relative file name. A relative name is saved in the folder the session's helper started in, even after a `cd`, so a session started here leaves an untracked picture that can stop this folder being brought up to date.
-- Keep the order above: `--pin-tab` on the first command opens a stray blank tab, and without it a closed tab moves you to someone else's.
+- Run by hand, keep the order above: `--pin-tab` on the first command opens a stray blank tab, and without it a closed tab moves you to someone else's.
 - On `attach_required` (the helper exited when idle), run the `--cdp` line again. On `tab_gone`, open a new tab with the keeper.
 - Never run `tab new`, `tab <another id>`, `close --all`, or anything with `--profile` or `--auto-connect`.
 

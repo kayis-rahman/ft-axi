@@ -40,6 +40,13 @@ const (
 // double dash it passes itself, reads that browser as a window.
 func standIn() {
 	switch filepath.Base(os.Args[0]) {
+	case driverTool:
+		// Only a test that puts it on the PATH runs the driver as this.
+		if os.Getenv("FM_TEST_DRIVER_FAILS") != "" {
+			fmt.Fprintln(os.Stderr, "attach refused")
+			os.Exit(1)
+		}
+		os.Exit(0)
 	case standInBrave:
 		real := os.Getenv("FM_TEST_BRAVE")
 		args := append([]string{real}, os.Args[1:]...)
@@ -235,8 +242,9 @@ func TestShowRestartsWithEachPageOnceAndItsOwner(t *testing.T) {
 		t.Errorf("pages after hide = %v, want %v", got, before)
 	}
 
+	// The launch's blank tab is on no list, and nobody else uses the browser.
 	must(t, "close-all", "--owner", "A")
-	if got, want := b.urls(), []string{"about:blank", url + "/kept"}; !slices.Equal(got, want) {
+	if got, want := b.urls(), []string{url + "/kept"}; !slices.Equal(got, want) {
 		t.Errorf("pages after close-all = %v, want %v", got, want)
 	}
 }

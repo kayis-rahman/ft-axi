@@ -30,8 +30,8 @@ type Tab struct {
 
 type tabList struct {
 	Tabs []Tab `json:"tabs"`
-	// Stops holds the owners whose close-all is already a task-close stop.
-	Stops []string `json:"stops,omitempty"`
+	// Unlisted holds the website tabs on no list that close-all has seen.
+	Unlisted []Unlisted `json:"unlisted,omitempty"`
 	// Windows holds the browsers a show made visible.
 	Windows []Window `json:"windows,omitempty"`
 }
@@ -39,7 +39,8 @@ type tabList struct {
 // Keeper records who opened each tab and closes only what it recorded. It is
 // also the one that restarts a browser, to show or hide it.
 type Keeper struct {
-	// Register makes close-all for the owner run when its task ends.
+	// Register makes close-all for the owner run when its task ends. It is
+	// called for every tab of a task, so it must add nothing that is there.
 	Register func(ctx context.Context, owner string) error
 	// RegisterHide makes HideAtEnd for the owner run when its task ends.
 	RegisterHide func(ctx context.Context, profile, owner string) error
@@ -291,17 +292,16 @@ func (n NewTab) tab(ctx context.Context, id string) (Tab, error) {
 	return t, nil
 }
 
-// record saves the line, and on a task's first one registers its close-all.
+// record saves the line, and registers a task's close-all. The list keeps no
+// note of that: only the task's own stop list says whether the stop is there.
 func (k *Keeper) record(ctx context.Context, l *tabList, save func() error, t Tab) error {
 	l.Tabs = append(l.Tabs, t)
 	if err := save(); err != nil {
 		return err
 	}
-	if t.PID == 0 && !slices.Contains(l.Stops, t.Owner) {
+	if t.PID == 0 {
 		if err := k.Register(ctx, t.Owner); err != nil {
 			k.Warn(err.Error())
-		} else {
-			l.Stops = append(l.Stops, t.Owner)
 		}
 	}
 	return nil
@@ -414,18 +414,17 @@ func (k *Keeper) List(ctx context.Context, owner string) (tabs []Tab, err error)
 }
 
 // CloseAll closes every unkept tab of the owner, with the popups each opened,
-// and says how many listed tabs it closed. It then hides the windows that were
+// and says how many listed tabs it closed, then the unlisted strays of hidden
+// profiles nobody else is using. It then hides the windows that were
 // only waiting for other work to finish.
-func (k *Keeper) CloseAll(ctx context.Context, owner string) (closed int, err error) {
+func (k *Keeper) CloseAll(ctx context.Context, owner string) (closed int, strays []Strays, err error) {
 	err = k.locked(ctx, func(l *tabList, save func() error) error {
-		// A task-close stop runs once, and this may be that run even if it
-		// fails, so the owner's next tab registers again.
-		l.Stops = slices.DeleteFunc(l.Stops, func(o string) bool { return o == owner })
 		before := len(l.Tabs)
 		err := closeTabs(ctx, l, func(t Tab) bool { return t.Owner == owner && !t.Keep })
 		closed = before - len(l.Tabs)
+		strays = k.closeStrays(ctx, l, owner)
 		k.hideFreed(ctx, l, save)
 		return err
 	})
-	return closed, err
+	return closed, strays, err
 }

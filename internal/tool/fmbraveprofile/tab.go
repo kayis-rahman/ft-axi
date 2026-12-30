@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/kayis-rahman/ft-axi/internal/axi"
@@ -59,7 +60,28 @@ func RegisterStop(ctx context.Context, owner string) error {
 }
 
 func addCloseStop(ctx context.Context, owner, cmd string) error {
-	return addStop(ctx, "close browser tabs of "+owner, cmd, "close the tabs yourself with: "+cmd)
+	label := "close browser tabs of " + owner
+	if hasStop(ctx, label) {
+		return nil
+	}
+	return addStop(ctx, label, cmd, "close the tabs yourself with: "+cmd)
+}
+
+// hasStop reports whether the task's stop list has a stop of this label. A list
+// that cannot be read counts as not: a second stop only closes again.
+func hasStop(ctx context.Context, label string) bool {
+	out, err := exec.CommandContext(ctx, stopsTool, "list").Output()
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(out)) {
+		// A row is id,label,command; TOON quotes a label that needs it.
+		_, row, _ := strings.Cut(strings.TrimSpace(line), ",")
+		if strings.HasPrefix(row, label+",") || strings.HasPrefix(row, strconv.Quote(label)+",") {
+			return true
+		}
+	}
+	return false
 }
 
 func addStop(ctx context.Context, label, cmd, byHand string) error {
@@ -86,6 +108,15 @@ func tab(ctx context.Context, call *axi.Call, out, warn io.Writer) error {
 			return err
 		}
 	}
+	session := ""
+	if verb == "open" {
+		if session = call.String("session"); session != "" {
+			// Refused before there is a tab to leave behind.
+			if err := canAttach(session, owner); err != nil {
+				return err
+			}
+		}
+	}
 	var d toon.Doc
 	switch verb {
 	case "open":
@@ -96,6 +127,13 @@ func tab(ctx context.Context, call *axi.Call, out, warn io.Writer) error {
 		id, err := k.Open(ctx, n, url)
 		if err != nil {
 			return err
+		}
+		if session != "" {
+			if err := attach(ctx, session, n.Profile, id); err != nil {
+				// The next driver command of a session that is not attached would
+				// not be on this tab.
+				return errors.Join(err, k.Close(ctx, owner, id))
+			}
 		}
 		// The bare id: scripts capture it.
 		fmt.Fprintln(out, id)
@@ -136,11 +174,18 @@ func tab(ctx context.Context, call *axi.Call, out, warn io.Writer) error {
 	case "close-all":
 		// A helper that will not close must not leave the tabs open.
 		driver := closeDriver(ctx, owner)
-		closed, err := k.CloseAll(ctx, owner)
+		closed, strays, err := k.CloseAll(ctx, owner)
 		if err := errors.Join(driver, err); err != nil {
 			return err
 		}
 		d.Field("tabs", fmt.Sprintf("closed %d of %s", closed, owner))
+		if len(strays) > 0 {
+			var rows [][]any
+			for _, s := range strays {
+				rows = append(rows, []any{s.Profile, s.Blank, s.Websites})
+			}
+			d.Table("unlisted_closed", "none", []string{"profile", "blank", "websites"}, rows)
+		}
 	}
 	fmt.Fprint(out, d.String())
 	return nil

@@ -37,7 +37,7 @@ Start Brave on a kept sign-in profile and track which task opened each tab, so t
 - `ft-axi browser tab keep <id> [flags]`: leave the tab open when the owner ends
 - `ft-axi browser tab close <id> [flags]`: close the tab and its popups
 - `ft-axi browser tab list [flags]`: show the owner's tabs
-- `ft-axi browser tab close-all [flags]`: end the owner's agent-browser session, then close its unkept tabs and their popups
+- `ft-axi browser tab close-all [flags]`: end the owner's agent-browser session, then close its unkept tabs, their popups and stray tabs
 
 ## colab
 

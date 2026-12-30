@@ -1,6 +1,7 @@
 package fmbraveprofile
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/kayis-rahman/ft-axi/internal/axi"
@@ -39,8 +40,10 @@ var Spec = axi.Tool{
 		{Name: "status", Summary: "show which profiles have a running Brave, and its port", Examples: []string{"{} status"}},
 		{Name: "label", Args: "[profile...]", Max: -1, Summary: "set the window name and colour of closed profiles (default: all)",
 			Examples: []string{"{} label", "{} label work"}},
-		{Name: "tab open", Args: "<profile> [url]", Min: 1, Max: 2, Flags: newTabFlags,
-			Summary: "open a background tab and print its id", Examples: []string{"{} tab open work https://example.com --owner TASK-1"}},
+		{Name: "tab open", Args: "<profile> [url]", Min: 1, Max: 2, Flags: append(slices.Clone(newTabFlags),
+			axi.Flag{Name: "session", Value: "<owner>", Def: "", Help: "also attach agent-browser to the tab, under this session: the --owner key"}),
+			Summary: "open a background tab and print its id", Examples: []string{"{} tab open work https://example.com --owner TASK-1",
+				"{} tab open work https://example.com --owner TASK-1 --session TASK-1"}},
 		{Name: "tab add", Args: "<profile> <id>", Min: 2, Max: 2, Flags: newTabFlags,
 			Summary: "record a tab your driver made", Examples: []string{"{} tab add work <id> --owner TASK-1"}},
 		{Name: "tab keep", Args: "<id>", Min: 1, Max: 1, Flags: []axi.Flag{ownerFlag},
@@ -49,14 +52,18 @@ var Spec = axi.Tool{
 			Summary: "close the tab and its popups", Examples: []string{"{} tab close <id> --owner TASK-1"}},
 		{Name: "tab list", Flags: []axi.Flag{ownerFlag}, Summary: "show the owner's tabs", Examples: []string{"{} tab list --owner TASK-1"}},
 		{Name: "tab close-all", Flags: []axi.Flag{ownerFlag},
-			Summary:  "end the owner's agent-browser session, then close its unkept tabs and their popups",
+			Summary:  "end the owner's agent-browser session, then close its unkept tabs, their popups and stray tabs",
 			Examples: []string{"{} tab close-all --owner TASK-1"}},
 	},
 	Notes: `A task passes its task key as --owner; its first tab registers close-all to run when the task ends.
 A script outside a task passes --pid with its own process id and closes its tabs itself; once that
 process is gone, a later tab command closes its unkept tabs.
-Only listed tabs and popups they opened are closed. A blank tab is opened before a profile's last one
-closes. Only show and hide quit a browser, to start it again as a window or hidden.
+close-all closes the owner's listed tabs and the popups they opened. In each hidden profile with no
+other owner's unkept tab open and no program connected, it also closes unlisted blank tabs, and
+unlisted website tabs an earlier close-all first saw over 24 hours ago; a half-filled page there is
+lost. No other tab is closed, and nothing in a window. A blank tab is opened before a profile's last
+one closes. Only show and hide quit a browser, to start it again as a window or hidden.
+status counts each profile's unlisted tabs and names their sites, never a path or title.
 
 show and hide are for when a person asks to see a browser. The restart reloads every page: uploads,
 downloads and unsaved page state are lost, tab ids change and drivers must attach again. They refuse,

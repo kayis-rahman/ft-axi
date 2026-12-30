@@ -32,6 +32,9 @@ import (
 func TestMain(m *testing.M) {
 	standIn()
 	if filepath.Base(os.Args[0]) == stopsTool {
+		if os.Args[1] == "list" {
+			listStops()
+		}
 		b, _ := json.Marshal(os.Args[1:])
 		f, err := os.OpenFile(os.Getenv("FM_TEST_STOPS_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
@@ -49,6 +52,23 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+// listStops answers as the app's stops tool lists what was added to the log.
+func listStops() {
+	if os.Getenv("FM_TEST_STOPS_FAIL") != "" {
+		os.Exit(1)
+	}
+	data, _ := os.ReadFile(os.Getenv("FM_TEST_STOPS_LOG"))
+	var rows []string
+	for line := range strings.Lines(string(data)) {
+		var c []string // add --label <label> <command>
+		if json.Unmarshal([]byte(line), &c) == nil && len(c) == 4 {
+			rows = append(rows, fmt.Sprintf("  s%d,%s,%s\n", len(rows)+1, c[2], c[3]))
+		}
+	}
+	fmt.Printf("stops[%d]{id,label,command}:\n%s", len(rows), strings.Join(rows, ""))
+	os.Exit(0)
 }
 
 // brave is a throwaway headless Brave on a throwaway profile named like a kept
@@ -515,22 +535,23 @@ func TestURLOfAClosedProfileIsItsListedPort(t *testing.T) {
 	}
 }
 
-// Intent (same plan): a task-close stop runs once, so after a close-all that
-// failed, the owner's next tab registers it again.
-func TestFailedCloseAllRegistersTheStopAgain(t *testing.T) {
+// Intent (the approved plan against stray tabs, task-end stops): a tab's stop
+// is registered when the task's own stop list lacks it, whatever was registered
+// for that owner before, and not added twice.
+func TestStopIsRegisteredWhenTheTasksListLacksIt(t *testing.T) {
 	b := startBrave(t)
 	must(t, "open", "work", "--owner", "A")
-	pid := b.cmd.Process.Pid
-	// A stopped Brave holds the profile and answers nothing.
-	syscall.Kill(-pid, syscall.SIGSTOP)
-	t.Cleanup(func() { syscall.Kill(-pid, syscall.SIGCONT) })
-	if _, _, err := cli("close-all", "--owner", "A"); err == nil {
-		t.Fatal("close-all succeeded on a Brave that answers nothing")
-	}
-	syscall.Kill(-pid, syscall.SIGCONT)
 	must(t, "open", "work", "--owner", "A")
-	if got := len(stops(t, b.log)); got != 2 {
-		t.Errorf("stop registered %d times, want 2", got)
+	if got := len(stops(t, b.log)); got != 1 {
+		t.Fatalf("stop added %d times for two tabs, want 1", got)
+	}
+	// The stop ran and left the list, or the owner's last task is another's.
+	if err := os.Remove(b.log); err != nil {
+		t.Fatal(err)
+	}
+	must(t, "open", "work", "--owner", "A")
+	if got := len(stops(t, b.log)); got != 1 {
+		t.Errorf("stop added %d times to a list without it, want 1", got)
 	}
 }
 

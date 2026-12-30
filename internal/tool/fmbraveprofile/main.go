@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/kayis-rahman/ft-axi/internal/axi"
 	"github.com/kayis-rahman/ft-axi/internal/braveprofile"
@@ -84,15 +85,42 @@ func act(ctx context.Context, call *axi.Call, out, warn io.Writer) error {
 			if st[n].Up {
 				s, mode = "up", braveprofile.Mode(ctx, n)
 			}
-			rows = append(rows, []any{n, st[n].Port, s, mode})
+			var unlisted any = 0
+			sites, err := braveprofile.UnlistedSites(ctx, n)
+			switch {
+			case err != nil:
+				unlisted = "unreadable"
+				fmt.Fprintf(warn, "warning: unlisted tabs of %s not read: %v\n", n, err)
+			case len(sites) > 0:
+				unlisted = len(sites)
+			}
+			rows = append(rows, []any{n, st[n].Port, s, mode, unlisted, counted(sites)})
 		}
 		d.Field("count", len(rows))
-		d.Table("profiles", "no profiles", []string{"name", "port", "state", "window"}, rows)
+		d.Table("profiles", "no profiles", []string{"name", "port", "state", "window", "unlisted", "sites"}, rows)
 		print()
 	default:
 		return tab(ctx, call, out, warn)
 	}
 	return nil
+}
+
+// counted writes each name of a sorted list once, with how often it is there.
+func counted(sorted []string) string {
+	var parts []string
+	for i := 0; i < len(sorted); {
+		j := i
+		for j < len(sorted) && sorted[j] == sorted[i] {
+			j++
+		}
+		part := sorted[i]
+		if j-i > 1 {
+			part += fmt.Sprintf(" x%d", j-i)
+		}
+		parts = append(parts, part)
+		i = j
+	}
+	return strings.Join(parts, ", ")
 }
 
 func label(call *axi.Call, out io.Writer) error {
