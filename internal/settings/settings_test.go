@@ -35,6 +35,7 @@ var loaders = map[string]func() error{
 	"chat":       func() error { _, err := settings.LoadChat(); return err },
 	"stores":     func() error { _, err := settings.LoadStores(); return err },
 	"ci":         func() error { _, err := settings.LoadCI(); return err },
+	"backup":     func() error { _, err := settings.LoadBackup(); return err },
 	"codespace":  func() error { _, err := settings.LoadCodespace(); return err },
 	"colab_test": func() error { _, err := settings.LoadColabTest(); return err },
 }
@@ -80,6 +81,13 @@ func TestUnusableSettingsAreAnError(t *testing.T) {
 		"no repos":        {"ci", `{"ci":{"github_owner":"example","repos":[]}}`},
 		"no owner":        {"ci", `{"ci":{"repos":["a"]}}`},
 		"reset day 31":    {"ci", `{"ci":{"github_owner":"example","repos":["a"],"circleci":{"org_id":"x","credits":1,"reset_day":31}}}`},
+		// Intent (the daily record copy): no copy goes where the settings do
+		// not place it on the drive, and none is dropped by a missing count.
+		"folder outside":  {"backup", `{"backup":{"source":"~/r","drive":"/Volumes/Extra","folder":"../Backups","keep_days":7,"hour":5,"time_zone":"Europe/Dublin"}}`},
+		"drive not whole": {"backup", `{"backup":{"source":"~/r","drive":"Extra","folder":"Backups","keep_days":7,"hour":5,"time_zone":"Europe/Dublin"}}`},
+		"keeps no day":    {"backup", `{"backup":{"source":"~/r","drive":"/Volumes/Extra","folder":"Backups","hour":5,"time_zone":"Europe/Dublin"}}`},
+		"no hour":         {"backup", `{"backup":{"source":"~/r","drive":"/Volumes/Extra","folder":"Backups","keep_days":7,"time_zone":"Europe/Dublin"}}`},
+		"no backup zone":  {"backup", `{"backup":{"source":"~/r","drive":"/Volumes/Extra","folder":"Backups","keep_days":7,"hour":5}}`},
 	} {
 		write(t, c.content)
 		if err := loaders[c.section](); err == nil {

@@ -197,3 +197,17 @@ func TestThreePnpmStoresBecomeOne(t *testing.T) {
 		}
 	}
 }
+
+// Intent (the daily record copy): cache trimming never touches the Backups
+// folder of either drive, so no rule holds it or sits inside it.
+func TestNoCacheRuleReachesBackups(t *testing.T) {
+	for _, c := range For(Layout{Home: "/Users/example", WorkDrive: "/Volumes/work", ToolsDrive: "/Volumes/tools"}) {
+		for _, path := range append([]string{c.Path, c.Default}, c.Also...) {
+			for _, backups := range []string{"/Volumes/work/Backups", "/Volumes/tools/Backups"} {
+				if path != "" && (strings.HasPrefix(path+"/", backups+"/") || strings.HasPrefix(backups+"/", path+"/")) {
+					t.Errorf("%s reaches %s: %s", c.Name, backups, path)
+				}
+			}
+		}
+	}
+}

@@ -34,7 +34,9 @@ type Settings struct {
 	Codespace *Codespace `json:"codespace,omitempty"`
 	// Cloud is where coding may be sent to Claude Code cloud sessions.
 	Cloud *Cloud `json:"cloud,omitempty"`
-	Guard Guard  `json:"guard"`
+	// Backup is the daily copy of an app's record to another drive.
+	Backup *Backup `json:"backup,omitempty"`
+	Guard  Guard   `json:"guard"`
 }
 
 // Browser lists the kept Brave profiles.
@@ -315,6 +317,53 @@ func LoadCloud() (*Cloud, error) {
 		}
 	}
 	return c, nil
+}
+
+// Backup is where the app's record is, the drive that takes its daily copy and
+// when.
+type Backup struct {
+	// Source is the app's data folder, a whole path or one under "~/".
+	Source string `json:"source"`
+	// Drive is the mount point of the drive that takes the copies, and Folder
+	// where they go within it.
+	Drive  string `json:"drive"`
+	Folder string `json:"folder"`
+	// KeepDays is how many days' copies are kept.
+	KeepDays int `json:"keep_days"`
+	// Hour and TimeZone are the clock hour the day's copy is due at.
+	Hour     *int   `json:"hour"`
+	TimeZone string `json:"time_zone"`
+}
+
+// LoadBackup returns the backup section, its source expanded.
+func LoadBackup() (*Backup, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	b := s.Backup
+	if b == nil {
+		return nil, missing("backup")
+	}
+	if rest, ok := strings.CutPrefix(b.Source, "~/"); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		b.Source = filepath.Join(home, rest)
+	}
+	// A folder outside the drive would be a copy on whatever disk it names.
+	if !filepath.IsAbs(b.Source) || !filepath.IsAbs(b.Drive) || !filepath.IsLocal(b.Folder) {
+		return nil, errors.New("backup needs source, drive (a whole path) and folder (within the drive)")
+	}
+	if b.KeepDays < 1 || b.Hour == nil || *b.Hour < 0 || *b.Hour > 23 {
+		return nil, errors.New("backup needs keep_days of 1 or more and hour from 0 to 23")
+	}
+	// "" would load as UTC.
+	if _, err := time.LoadLocation(b.TimeZone); err != nil || b.TimeZone == "" {
+		return nil, fmt.Errorf("backup time_zone %q is not a zone such as Europe/London", b.TimeZone)
+	}
+	return b, nil
 }
 
 // Guard holds the guard's optional rules.

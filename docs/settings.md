@@ -61,6 +61,7 @@
     "refuse_python": false,
     "private_names": {"list": "~/.config/ft-axi/private-names.txt", "repos": ["example/tool"]}
   },
+  "backup": {"source": "~/Library/Application Support/infinitary", "drive": "/Volumes/Extra", "folder": "Backups/infinitary", "keep_days": 7, "hour": 5, "time_zone": "Europe/London"},
   "codespace": {"repo": "example/app", "budget_checked": "2026-01-02"},
   "cloud": {"repos": ["example/app"], "model": "claude-sonnet-5-6"},
   "ci": {
@@ -81,6 +82,7 @@
 | `chat` | `ft-axi colab chat` and `up` | they stop with an error before anything is rented |
 | `colab_test` | `ft-axi colab test`, `ft-axi test run` | `colab test` stops with an error and sends nothing; `test run` stays in the heavy-run line |
 | `stores` | `ft-axi outside stores`, `ft-axi timer stores` | it stops with an error; `outside check` does not need it |
+| `backup` | `ft-axi timer backup` | it stops with an error; the launch job also notifies |
 | `guard` | `ft-axi guard`, `ft-axi names` | the Python rule and the private-name check are off |
 | `codespace` | `ft-axi codespace` | it stops with an error |
 | `cloud` | `ft-axi cloud` | `start`, `fetch` and `drop` stop with an error |
@@ -91,6 +93,7 @@
 - `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00.
 - `testlab`: all seven days are required.
 - `guard`: `refuse_python` turns on the Python rule. `private_names` turns on the [private-name check](private-names.md): `list` is the file of names (a whole path or `~/…`) and `repos` the public repositories, by `owner/name`. An older build refuses a file that has `private_names`, so install first.
+- `backup`: every key is required. An older build refuses a file that has this section, so install first. See [backup timer](backup-timer.md).
 - `codespace`: `repo` is the `owner/name` whose codespace is kept. `budget_checked` is the day someone saw the account's $0 Codespaces budget that stops usage; `create` refuses without it. See [codespace](codespace.md). An older build refuses a file that has this section, so install first.
 - `cloud`: `repos` are the `owner/name` a cloud session may be started for, each connected to Claude by its owner. `model`, `max_sessions` (2) and `keep_percent` (20) may be left out. See [Claude cloud sessions](cloud.md). An older build refuses a file that has this section, so install first.
 - `ci`: `github_owner` and `repos` are required; `other_runners` are labels of self-hosted runners `ci audit` asks no size label of. See [CI checks](ci.md) for the rest; an older build refuses a file that has this section, so install first.

@@ -44,6 +44,7 @@ Every tool follows the AXI rules (github.com/kunchenguid/axi): results and error
 - `ft-axi timer update`: a live `tick` signs with the login keychain certificate; loading it is the Mac owner's call. `plan` and `tick --dry-run` change nothing.
 - `bin/fm-nightly-timer`: a live `tick` starts real builds and uploads: ask first. `plan`, `tick --dry-run` and `plist` are free.
 - `bin/fm-stores-timer` (`ft-axi timer stores`) costs nothing and only reads; it never signs in.
+- `ft-axi timer backup`: `run` and a live `tick` copy the app's real record, private data, to the drive the settings name: that and loading it are the Mac owner's call. `plan` and `tick --dry-run` change nothing ([Backup timer](docs/backup-timer.md)).
 
 ### CI, codespace and releases
 
@@ -108,4 +109,4 @@ Usage, setup, flags and explanation for each tool are in `docs/`:
 | Guard hook behaviour and install | [The fm-guard hook](docs/guard.md) |
 | Flow credit balance | [Flow credit balance](docs/flow.md) |
 | Flow walk video | [A walk video with Google Flow](docs/flow-walk.md) |
-| Timers: nightly, Test Lab, stores, update | [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md) |
+| Timers: backup, nightly, Test Lab, stores, update | [backup](docs/backup-timer.md), [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md) |

@@ -1,6 +1,6 @@
 ---
 name: ft-axi
-description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks, a private-name check before a push, a GitHub codespace and Claude cloud sessions. Cache trimming also runs on Linux. Use it for any of those on a Mac."
+description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, a daily record backup, cache trimming, reports, app release numbers, CI checks, a private-name check before a push, a GitHub codespace and Claude cloud sessions. Cache trimming also runs on Linux. Use it for any of those on a Mac."
 ---
 
 # ft-axi
@@ -101,6 +101,17 @@ Print token figures and a project's review summary. It reads only, and prints no
 
 - `ft-axi stats tokens [flags]`: spend by task and model, the first mate's cost by wake kind, pictures read and reports per task
 - `ft-axi stats review [flags]`: a project's merged work, waits, rework and spend
+
+## timer backup
+
+Copy the Infinitary app's record (its databases, attachments and saved card files, no secrets) to the drive the settings file names, once a day. Each copy is checked before it takes its day's name, then the days past keep_days are dropped. A failure raises a notification.
+
+- `ft-axi timer backup plan`: when the copy is due, from where and to where
+- `ft-axi timer backup run`: make today's copy now, replacing one already made today
+- `ft-axi timer backup tick [flags]`: make today's copy if it is due and not made (used by the launch job)
+- `ft-axi timer backup install`: load the launchd job that runs tick every five minutes
+- `ft-axi timer backup uninstall`: remove the launchd job
+- `ft-axi timer backup plist`: print the launchd job
 
 ## timer nightly
 
