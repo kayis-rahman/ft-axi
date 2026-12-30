@@ -548,9 +548,9 @@ func runSetup(t *testing.T, root string, env ...string) (string, error) {
 	if err := json.Unmarshal(raw, &nb); err != nil {
 		t.Fatal(err)
 	}
-	script, ok := strings.CutPrefix(strings.Join(nb.Cells[0].Source, ""), "%%bash\n")
+	script, ok := strings.CutPrefix(strings.Join(nb.Cells[0].Source, ""), "%%shell\n")
 	if !ok {
-		t.Fatal("the setup cell is not a bash cell")
+		t.Fatal("the setup cell is not a shell cell")
 	}
 	bin := filepath.Join(root, "bin")
 	self, _ := filepath.Abs(os.Args[0])
