@@ -20,7 +20,7 @@ import (
 // Spec is the tool's command table.
 var Spec = axi.Tool{
 	Old:         "fm-outside",
-	Description: "Check what you wait on from others (App Store reviews, timed workflow runs) and say what changed, or read your apps' status on each store. It reads only.",
+	Description: "Check what you wait on from others (App Store reviews, timed workflow runs), warn as GitHub allowances run out, or read your apps' status on each store. It reads only.",
 	Commands: []*axi.Command{
 		{Name: "check", Summary: `read each wait in the list with "asc review status" or "gh-axi api" and say what changed since the last check`,
 			Flags: []axi.Flag{
@@ -37,12 +37,18 @@ var Spec = axi.Tool{
 	},
 	Notes: `The list is {"waits":[
   {"name":"App review","kind":"asc-review","app":"APP_ID","version":"1.0"},
-  {"name":"Deploy","kind":"gh-schedule","repo":"OWNER/REPO","workflow":"deploy.yml"}
+  {"name":"Deploy","kind":"gh-schedule","repo":"OWNER/REPO","workflow":"deploy.yml"},
+  {"name":"GitHub allowance","kind":"gh-usage","owner":"OWNER","minutes":2000,"storage_gb":0.5}
 ]}
 workflow is its ID, file name or name. gh-axi must be on the search path.
 gh-schedule reads the workflow's scheduled, dispatched and follow-on (workflow_run) runs, never
 its push or pull request runs.
-A first check reports every wait. An unchanged check prints nothing when run as fm-outside, and says
+gh-usage reads OWNER's billing usage of this month (UTC): the Actions minutes of private repositories,
+in Linux minutes of their price, and the storage of Actions artifacts and Packages in GB-hours.
+minutes and storage_gb are the plan's included amounts; storage_gb held all month is its GB-hour
+allowance. It says each allowance once when it passes 50% and once when it passes 80% in a month,
+with the repository using most, and nothing below 50%. The gh sign-in needs the user scope.
+A first check reports every other wait. An unchanged check prints nothing when run as fm-outside, and says
 there are 0 changes when run through ft-axi. It sends and submits nothing.
 Exits 1 if any wait could not be read (its earlier reading is kept), 2 on a wrong command line.
 

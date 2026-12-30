@@ -77,7 +77,7 @@ Put pictures, or a video's frames at given times, on one labelled contact sheet 
 
 ## outside
 
-Check what you wait on from others (App Store reviews, timed workflow runs) and say what changed, or read your apps' status on each store. It reads only.
+Check what you wait on from others (App Store reviews, timed workflow runs), warn as GitHub allowances run out, or read your apps' status on each store. It reads only.
 
 - `ft-axi outside check [flags]`: read each wait in the list with "asc review status" or "gh-axi api" and say what changed since the last check
 - `ft-axi outside stores [flags]`: read each app in the settings file on each store it is on, and say when each was read

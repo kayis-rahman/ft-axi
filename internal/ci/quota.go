@@ -43,12 +43,7 @@ func (c *Client) GitHubQuota(ctx context.Context, owner string, included int) (Q
 	q := Quota{Place: "github-actions", Unit: "linux minutes", Limit: included,
 		Resets: time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)}
 	var report struct {
-		Items []struct {
-			Product string  `json:"product"`
-			Unit    string  `json:"unitType"`
-			Gross   float64 `json:"grossAmount"`
-			Repo    string  `json:"repositoryName"`
-		} `json:"usageItems"`
+		Items []UsageItem `json:"usageItems"`
 	}
 	if err := c.github(ctx, fmt.Sprintf("users/%s/settings/billing/usage?year=%d&month=%d", owner, now.Year(), int(now.Month())), &report); err != nil {
 		// GitHub answers 404, not 403, to a sign-in that may not read billing. That
@@ -75,14 +70,7 @@ func (c *Client) GitHubQuota(ctx context.Context, owner string, included int) (Q
 			break
 		}
 	}
-	var dollars float64
-	for _, i := range report.Items {
-		if strings.EqualFold(i.Product, "actions") && strings.EqualFold(i.Unit, "minutes") && !public[i.Repo] {
-			dollars += max(i.Gross, 0)
-		}
-	}
-	// The tolerance takes out float error before rounding up.
-	q.Used = int(math.Ceil(dollars/linuxMinute - 1e-6))
+	q.Used = CountUsage(report.Items, public).Minutes
 	q.Read, q.Known = now, true
 	return q, nil
 }
