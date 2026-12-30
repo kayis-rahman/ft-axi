@@ -16,7 +16,7 @@
 
 `status` prints `running: true` or `running: false`, and each running job with its runner (`github` or `openrunner`). It reads the process table: a `Runner.Worker`, or `openrunner run`. The job the command itself runs in does not count, so a cleanup job can ask about the others.
 
-A script that must not disturb a job goes on only when it reads `running: false`; a failure or no answer means running. An OpenRunner still waiting for its job counts as running, since it has no separate process for the job.
+A script that must not disturb a job goes on only when it reads `running: false`; a failure or no answer means running. An OpenRunner still waiting for its job counts as running, since it has no separate process for the job. `internal/cijob` owns what a runner and a job look like, and `memory` uses it too.
 
 ## Settings
 

@@ -20,6 +20,17 @@ Nothing runs in the background until you run an `install` action of a timer or o
 
 **Update:** `git pull`, then install again the same way.
 
+## Building a working copy
+
+From a checkout that is not installed from, build and link the tool names, then test:
+
+```sh
+go build -o bin/ ./cmd/... && bin/ft-axi link
+go test ./...
+```
+
+`bin/ft-axi link` points `bin`'s names at that unsigned build. In a checkout installed from, update with `install` instead, not the build-and-link line. [AXI conventions](axi.md) has the rest of the tool contract.
+
 **Remove:** run the `uninstall` action of each timer you loaded, `ft-axi timer update uninstall` among them, and `ft-axi cache uninstall`, then delete `~/.local/bin/ft-axi` and the `fm-*` links beside it that point to it. Settings, saved data and any cache folders linked elsewhere stay.
 
 ## Signed install

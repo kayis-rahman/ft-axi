@@ -49,4 +49,4 @@ Everything in this repository, its history included, is public.
 - After changing a command or its summary, run `go run ./cmd/ft-axi skill > skills/ft-axi/SKILL.md`, or the tests fail.
 - A tool that creates a cache adds it to the [cache catalog](docs/cache.md#adding-a-new-cache) in the same change.
 
-[AGENTS.md](AGENTS.md) has the full notes, written for coding agents.
+[AGENTS.md](AGENTS.md) holds the rules and consent limits for coding agents; the how-to for each tool is in the docs it links to.

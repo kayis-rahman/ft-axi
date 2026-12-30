@@ -54,4 +54,4 @@ Everything made is kept in `walk.work` beside the job file (the job file's name,
 
 A clip's `clipNN.sent` marker is written just before its credits are approved. If the run then fails to download it, later runs leave it alone and never pay for it again: save the video from the Flow project as `clipNN.mp4`, or delete the marker to pay for a new one. Do not choose "Always approve in project" in Flow: the run could then no longer check a price.
 
-Afterwards, record the balance Flow shows with `ft-axi flow record`.
+Afterwards, record the balance Flow shows with `ft-axi flow record` ([Flow credit balance](flow.md)).
