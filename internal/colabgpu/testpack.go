@@ -81,7 +81,7 @@ var reSecretValue = regexp.MustCompile(`(?i)(` +
 	`hf_[a-z0-9]{20,}|npm_[a-z0-9]{20,}|pypi-[a-z0-9_-]{20,}|SG\.[a-z0-9_-]{20,}\.[a-z0-9_-]{20,})\b` +
 	`|-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----` +
 	`|[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@` +
-	`|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*`)
+	`|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*)`)
 
 // fieldWords splits a variable name into lowercase words, on punctuation and
 // camelCase, so GODOT_SHA512 and clientSecret name their parts.
