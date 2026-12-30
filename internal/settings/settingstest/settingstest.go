@@ -15,6 +15,7 @@ import (
 // Example returns a complete settings file.
 func Example() settings.Settings {
 	model := "https://models.example/m/"
+	hour := 5
 	return settings.Settings{
 		Browser: &settings.Browser{Profiles: map[string]settings.Profile{
 			"work": {Port: 9301, Label: "Example - Work", Colour: "#F29900", ColourName: "orange"},
@@ -44,6 +45,8 @@ func Example() settings.Settings {
 			{Name: "Beta", AppStoreID: "1000000002", PlayPackage: "com.example.beta", ItchURL: "https://example.itch.io/beta"},
 			{Name: "Gamma", AppStoreID: "1000000003", PlayPackage: "com.example.gamma", TapTapID: "1000000003"},
 		}},
+		Backup: &settings.Backup{Source: "~/Library/Application Support/example", Drive: "/Volumes/Extra", Folder: "Backups/example",
+			KeepDays: 7, Hour: &hour, TimeZone: "Europe/Dublin"},
 		Codespace: &settings.Codespace{Repo: "example/alpha", BudgetChecked: "2026-01-02"},
 		CI: &settings.CI{GitHubOwner: "example", Repos: []string{"alpha", "beta"}, GitHubMinutes: 2000,
 			CircleCI: &settings.CircleCI{OrgID: "00000000-0000-0000-0000-000000000001", Credits: 30000, ResetDay: 5}},

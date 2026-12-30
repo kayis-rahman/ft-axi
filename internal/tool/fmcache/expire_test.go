@@ -26,6 +26,10 @@ func TestTrimDeletesEarlyAndTellsOnce(t *testing.T) {
 	}
 	build := filepath.Join(root, "BuildCache/aaaa1111/out")
 	writeOld(t, build, 500)
+	// As asked for the daily record copy, its copies are never trimmed, however
+	// old or low the drive.
+	copied := filepath.Join(root, "Backups/example/2026-01-01/firstmate.db")
+	writeOld(t, copied, 500)
 	file, err := cleanup.NoticeFile()
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +76,9 @@ func TestTrimDeletesEarlyAndTellsOnce(t *testing.T) {
 	call("trim", "expired", "low space")
 	if _, err := os.Stat(build); !os.IsNotExist(err) {
 		t.Fatalf("the folder stayed: %v", err)
+	}
+	if _, err := os.Stat(copied); err != nil {
+		t.Fatalf("a kept copy went: %v", err)
 	}
 	// Still under the floor an hour later, with nothing left: said once a day.
 	call("trim")

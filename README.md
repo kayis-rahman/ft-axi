@@ -21,6 +21,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi codespace` | creates, starts, stops, deletes and shows the one GitHub codespace of a repository ([docs/codespace.md](docs/codespace.md)) |
 | `ft-axi cloud` | sends a task's coding to a Claude Code cloud session and fetches the branch it pushes ([docs/cloud.md](docs/cloud.md)) |
 | `ft-axi stats` | token and review figures for agent tasks |
+| `ft-axi timer backup` | makes a daily checked copy of the Infinitary app's record on another drive |
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
 | `ft-axi timer stores` | saves what each store says about your apps once a day, for a panel to read |
@@ -53,6 +54,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 | `outside` | `asc` for the App Store, `gh` for workflows |
 | `timer nightly`, `timer testlab` | `gh`, signed in, and their settings sections |
 | `timer stores` | `asc` for the App Store, and a `stores` section |
+| `timer backup` | the Infinitary app's data folder, another drive and a `backup` section |
 | `timer update` | Git, a kept checkout and a [signed install](docs/install.md#signed-install) |
 | `release` | Git; `candidate` also needs [`gh`](https://cli.github.com), `set-xcode-number` also needs [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). It also runs in CI without installing ([docs/release.md](docs/release.md)) |
 | `ci` | `gh`, signed in; `circleci`, signed in, for CircleCI; a `ci` settings section for the bare view |
@@ -65,7 +67,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 - [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md), [Flow credit balance](docs/flow.md), [codespace](docs/codespace.md), [Claude cloud sessions](docs/cloud.md)
 - [Simulator lease](docs/sim.md), [browser profiles](docs/browser.md), [Lightpanda](docs/lightpanda.md)
 - [Contact sheets](docs/sheet.md), [memory](docs/memory.md), [stats](docs/stats.md), [outside checks](docs/outside.md), [fm-guard hook](docs/guard.md), [private names](docs/private-names.md)
-- Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md)
+- Timers: [backup](docs/backup-timer.md), [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md)
 - [Programs left running from a build folder](docs/stop-folder.md)
 - [Contributing](CONTRIBUTING.md): report issues and send pull requests
 
