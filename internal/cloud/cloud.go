@@ -469,11 +469,15 @@ func (c *Client) Fetch(ctx context.Context, owner, name, dir string) (Result, er
 	if err != nil {
 		return r, err
 	}
-	// Claude Code may add trailers of its own after the line that ends the report.
+	// Claude Code adds trailers of its own to a session's commits, on either side
+	// of the line that ends the report.
 	lines := strings.Split(last, "\n")
 	if end := slices.Index(lines, trailer+s.ID); end >= 0 {
 		r.State = "done"
-		r.Report = strings.TrimSpace(strings.TrimPrefix(strings.Join(lines[:end], "\n"), "cloud: report"))
+		body := slices.DeleteFunc(lines[:end], func(l string) bool {
+			return strings.HasPrefix(l, "Co-Authored-By: Claude") || strings.HasPrefix(l, "Claude-Session: ")
+		})
+		r.Report = strings.TrimSpace(strings.TrimPrefix(strings.Join(body, "\n"), "cloud: report"))
 	}
 	// merge-tree exits 1 and lists the files when the two do not merge.
 	merged, err := git(ctx, top, "merge-tree", "--write-tree", "--name-only", "--no-messages", now, r.Head)

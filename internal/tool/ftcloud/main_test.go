@@ -190,7 +190,8 @@ func TestFetchesTheBranchTheSessionPushed(t *testing.T) {
 	w.commit(w.other, "code.txt", "someone else's\n")
 	w.git(w.other, "push", "--quiet", "origin", "HEAD:main")
 	w.git(session, "commit", "--quiet", "--allow-empty", "-m",
-		"cloud: report\n\nFixed it. go test passed.\nCloud-Done: "+id+"\n\nClaude-Session: https://claude.ai/code/session_01ExampleExampleExample")
+		"cloud: report\n\nFixed it. go test passed.\n\n"+
+			"Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01ExampleExampleExample\n\nCloud-Done: "+id)
 	w.git(session, "push", "--quiet", "origin", "HEAD:claude/ft-"+id)
 
 	out := w.cloud(0, "fetch", id, "--owner", "APP-1", "--repo", w.checkout)
