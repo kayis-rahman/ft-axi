@@ -52,6 +52,8 @@ func checkout(t *testing.T, repo string) Checkout {
 	write(".gitignore", "build/\n")
 	write("pkg/code.go", "package pkg\n")
 	write("fastlane/play.env", "PLAY_PACKAGE=com.example\n")
+	write("tools/ci/godot-version.env", "# version and checksum\nGODOT_VERSION=4.7.2\nGODOT_SHA512="+strings.Repeat("0123456789abcdef", 8)+"\n")
+	write("config/service.env", "SERVICE_TOKEN=not-a-real-token\n")
 	write("deploy/.env.example", "TOKEN=\n")
 	write("certs/release.jks", "keystore")
 	write("notes/leaked.txt", "-----BEGIN RSA PRIVATE KEY-----\nabc\n")
@@ -297,7 +299,7 @@ func TestPackSendsTrackedAndNewFilesAndNoSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(leftOut)
-	if want := []string{".env", "certs/release.jks", "deploy/.env.example", "fastlane/play.env", "notes/leaked.txt"}; !slices.Equal(leftOut, want) {
+	if want := []string{".env", "certs/release.jks", "config/service.env", "deploy/.env.example", "notes/leaked.txt"}; !slices.Equal(leftOut, want) {
 		t.Errorf("left out %v, want %v", leftOut, want)
 	}
 	f, err := os.Open(dst)
@@ -325,7 +327,9 @@ func TestPackSendsTrackedAndNewFilesAndNoSecrets(t *testing.T) {
 		}
 	}
 	want := map[string]string{".gitignore": "build/\n", "pkg/code.go": "package pkg // edited\n", "pkg/new_test.go": "package pkg\n",
-		"hosts": "/etc/hosts"} // the link itself, not what it points at
+		"fastlane/play.env":          "PLAY_PACKAGE=com.example\n",
+		"tools/ci/godot-version.env": "# version and checksum\nGODOT_VERSION=4.7.2\nGODOT_SHA512=" + strings.Repeat("0123456789abcdef", 8) + "\n",
+		"hosts":                      "/etc/hosts"} // the link itself, not what it points at
 	if !maps.Equal(sent, want) {
 		t.Errorf("sent %q, want %q", sent, want)
 	}

@@ -444,7 +444,7 @@ func (t *Tool) Test(ctx context.Context, cfg *settings.ColabTest, job TestJob) (
 		return err
 	}
 	if len(leftOut) > 0 {
-		t.logf("not sent, as keys or environment files: %s", strings.Join(leftOut, ", "))
+		t.logf("not sent, as keys, keystores or secret environment files: %s", strings.Join(leftOut, ", "))
 	}
 	defer func() {
 		var e *axi.Error

@@ -18,7 +18,7 @@ Every tool follows the AXI rules (github.com/kunchenguid/axi): results and error
 - `fm-colab-gpu` jobs run side by side, one runtime each, and a refused job waits and asks again by itself; do not queue them behind one another or wait on a lock file.
 - Every Colab job and `sweep` needs `--owner <your task key>` (or `FM_COLAB_OWNER`). It never uses or stops another owner's runtime; `sweep --all` stops every owner's, so use it only after a crash. Run `sweep` after any crash.
 - Free checks are `fm-colab-gpu usage` (compute units, read only) and `fm-colab-gpu sweep --owner <key>` (stops only that owner's `fmgpu-*` runtimes).
-- `ft-axi colab test` sends only tracked and unignored new files of repositories in the settings file's `colab_test`, never keys or `.env` files, and never runs on this Mac. It needs no separate consent for a repository on that list; adding a repository to that list is the owner's call. Which runs to send there is the owner's rule.
+- `ft-axi colab test` sends only tracked and unignored new files of repositories in the settings file's `colab_test`, never keys or `.env` files (`*.env` files holding a key stay unsent; one with only a version or checksum is sent), and never runs on this Mac. It needs no separate consent for a repository on that list; adding a repository to that list is the owner's call. Which runs to send there is the owner's rule.
 - Run `ft-axi test run` directly, never inside `infinitary-load-axi run`. A move to Colab sends files and spends compute units under the `colab test` limits.
 - The `colab` CLI keeps its own sign-in: never read, print or copy it. `sfx` also needs a Hugging Face token (`hf auth login`): never print it.
 
