@@ -258,7 +258,7 @@ func TestTickWaitsForAnIdleMac(t *testing.T) {
 		{"CI job", processes{all: []cijob.Proc{{PID: 7, Command: "/Users/x/actions-runner/bin/Runner.Worker spawnclient 1 2"}}}, "a CI job is running"},
 		{"a timer's run", processes{programs: []process{{8, "/Users/x/.local/bin/ft-axi"}}}, "ft-axi is running"},
 		{"an old name's run", processes{programs: []process{{9, "/Users/x/Library/Application Support/kept/bin/fm-sim"}}}, "fm-sim is running"},
-		{"a job beside a chat server", processes{all: []cijob.Proc{{PID: 8, Command: "/Users/x/.local/bin/ft-axi colab video a fox chat --web"}}, programs: []process{{8, "/Users/x/.local/bin/ft-axi"}}}, "ft-axi is running"},
+		{"a job beside a chat server", processes{all: []cijob.Proc{{PID: 8, Command: "/Users/x/.local/bin/ft-axi colab video a fox chat --api"}}, programs: []process{{8, "/Users/x/.local/bin/ft-axi"}}}, "ft-axi is running"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := scratch(t)
@@ -286,7 +286,7 @@ func TestAChatServerDoesNotKeepTheMacBusy(t *testing.T) {
 	for _, command := range []string{
 		// As `colab up --api` starts it, and as a person starts one.
 		"/Users/x/.local/bin/ft-axi colab chat --api 8474 --owner k --max-units 5 --idle 30m0s",
-		"/Users/x/.local/bin/fm-colab-gpu chat --owner k --web=8475",
+		"/Users/x/.local/bin/fm-colab-gpu chat --owner k --api=8475",
 	} {
 		m := scratch(t)
 		merged := commit(t, m.merged, "two")

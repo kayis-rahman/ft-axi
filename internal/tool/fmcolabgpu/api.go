@@ -35,7 +35,7 @@ func serveAPI(ctx context.Context, tool *colabgpu.Tool, port int, maxUnits float
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	model := colabgpu.NewWeb(ctx, tool, "", "", maxUnits)
+	model := colabgpu.NewServer(ctx, tool, maxUnits)
 	if err := os.MkdirAll(tool.StateDir, 0o700); err != nil {
 		return err
 	}

@@ -73,9 +73,8 @@ var Spec = axi.Tool{
 		{Name: "video", Summary: "Wan 2.2 image to video, as MP4", Flags: videoFlags},
 		{Name: "music", Summary: "ACE-Step 1.5 music beds, one WAV per line, 5-300 s", Flags: audioFlags, Hints: audioHints},
 		{Name: "sfx", Summary: "Stable Audio Open effects and ambience, 1-47 s", Flags: audioFlags, Hints: audioHints},
-		{Name: "chat", Summary: "the settings file's model in the terminal, on a private page or as a local API", Flags: flagSet(
+		{Name: "chat", Summary: "the settings file's model in the terminal or as a local API", Flags: flagSet(
 			[]axi.Flag{
-				{Name: "web", Value: "PORT", Def: 0, Help: "serve a page only this machine's Tailscale user can open"},
 				{Name: "api", Value: "PORT", Def: 0, Help: "serve an OpenAI-compatible API on 127.0.0.1"},
 				{Name: "a100", Def: false, Help: "take an A100 (9.59 units an hour) if no L4 is free, without asking"},
 				{Name: "until-up", Value: "FILE", Def: "", Help: "with --api, for a scheduler: ask each GPU once; FILE records the outcome"},
@@ -112,7 +111,7 @@ the settings list. A *.env file holding no key, such as an engine version and ch
 One runtime without a GPU stays warm for 15 idle minutes, shared by every owner.
 In the terminal chat, /exit or Ctrl-D leaves the runtime warm; --stop, Ctrl-C or closing the terminal
 stops it. When no L4 is free, a person at a terminal is asked before an A100 is taken; a program is
-refused unless it passed --a100. --web takes an A100 by itself.
+refused unless it passed --a100. --api takes an A100 by itself.
 Needs a signed-in colab CLI. sfx needs Stability's licence accepted on Hugging Face. See docs/colab-gpu.md.
 `,
 }
@@ -238,10 +237,6 @@ func checkChat(call *axi.Call) error {
 		}
 	case call.String("until-up") != "":
 		return axi.Usagef("--until-up needs --api")
-	case call.Int("web") != 0:
-		if others("web", "owner", "account", "max-units", "idle") {
-			return axi.Usagef("--web takes only --owner, --account, --max-units and --idle")
-		}
 	}
 	return nil
 }
@@ -295,9 +290,6 @@ func run(ctx context.Context, call *axi.Call, stdin *os.File, out io.Writer) err
 	case "chat":
 		if api := call.Int("api"); api != 0 {
 			return serveAPI(ctx, tool, api, call.Float("max-units"), call.String("until-up"))
-		}
-		if web := call.Int("web"); web != 0 {
-			return serveChat(ctx, tool, web, call.Float("max-units"))
 		}
 		return tool.Chat(ctx, colabgpu.Chat{GPU: r.gpu, Reuse: call.Bool("reuse"), Stop: call.Bool("stop"), Startup: call.Duration("timeout"),
 			In: stdin, TakeA100: call.Bool("a100"), NoPrompt: !terminal(stdin)})

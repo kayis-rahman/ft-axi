@@ -103,13 +103,13 @@ func TestChatHoldsNothingWhileItAsksAboutAnA100(t *testing.T) {
 	}
 }
 
-// The page and the localhost API share this wait.
-func TestPageHoldsNothingBetweenRetries(t *testing.T) {
-	r, w := newPage(t, 5)
+// The localhost API holds nothing while it waits.
+func TestAPIHoldsNothingBetweenRetries(t *testing.T) {
+	r, w := newServer(t, 5)
 	w.retry = time.Hour
 	t.Setenv("FAKE_COLAB_FULL", "L4 A100")
-	send(w, "POST", "/start", "")
-	waitState(t, w, func(s webState) bool { return s.State == "waiting" && len(callsTo(t, r.log, "new")) == 2 })
+	w.Start()
+	waitState(t, w, func(s serverState) bool { return s.State == "waiting" && len(callsTo(t, r.log, "new")) == 2 })
 	if held := holding(t, r.tool); len(held) != 0 {
 		t.Errorf("held between retries: %q", held)
 	}

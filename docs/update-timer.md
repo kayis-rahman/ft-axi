@@ -22,7 +22,7 @@ The checkout must be on `main`, with its own `.git` folder (not a task's worktre
 
 ## When it installs
 
-Idle means no CI job is running under GitHub's runner or OpenRunner (an OpenRunner still waiting for a job counts) and no other ft-axi tool is running. `fm-guard` does not count, nor does a chat server (`colab chat --api` or `--web`, also what `colab up --api` leaves running), which keeps running the build it started with. While busy, it tries again at the next run, and sends one notification once a newer build has waited a day. Load from other programs is not looked at.
+Idle means no CI job is running under GitHub's runner or OpenRunner (an OpenRunner still waiting for a job counts) and no other ft-axi tool is running. `fm-guard` does not count, nor does a chat server (`colab chat --api`, also what `colab up --api` leaves running), which keeps running the build it started with. While busy, it tries again at the next run, and sends one notification once a newer build has waited a day. Load from other programs is not looked at.
 
 It holds, sends one notification and changes nothing when:
 

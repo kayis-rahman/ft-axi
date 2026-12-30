@@ -142,10 +142,10 @@ func apiBody(r io.Reader) ([]byte, error) {
 	return json.Marshal(body)
 }
 
-// API is the OpenAI-compatible side of the page, for programs on this computer.
-// It shares the page's runtime, idle window and spending limit. host is the only
+// API is the OpenAI-compatible handler for programs on this computer.
+// It shares the server's runtime, idle window and spending limit. host is the only
 // Host header answered, so another site's name pointed here is refused.
-func (w *Web) API(host string) http.Handler {
+func (w *Server) API(host string) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
 			http.Error(rw, "forbidden", http.StatusForbidden)
@@ -157,7 +157,7 @@ func (w *Web) API(host string) http.Handler {
 			_ = json.NewEncoder(rw).Encode(map[string]any{"object": "list", "data": []any{
 				map[string]any{"id": w.tool.Model.Model, "object": "model"}}})
 		case "POST /v1/chat/completions":
-			// A web page cannot send this type to another origin without a preflight.
+			// A browser page cannot send this type to another origin without a preflight.
 			if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 				http.Error(rw, "send application/json", http.StatusUnsupportedMediaType)
 				return
@@ -174,7 +174,7 @@ func (w *Web) API(host string) http.Handler {
 	})
 }
 
-func (w *Web) serveCall(rw http.ResponseWriter, r *http.Request, call *Call) {
+func (w *Server) serveCall(rw http.ResponseWriter, r *http.Request, call *Call) {
 	// A request to a stopped model is the same ask as the Start button.
 	w.Start()
 	w.mu.Lock()

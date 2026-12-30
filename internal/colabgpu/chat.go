@@ -54,7 +54,7 @@ type Chat struct {
 	Startup time.Duration // limit up to the first prompt; DefaultStartup when 0
 	In      io.Reader     // one question a line
 
-	// For a caller that is not a terminal, such as the web page.
+	// For a caller that is not a terminal, such as the API.
 	Questions <-chan string     // read instead of In; a question may hold newlines
 	TakeA100  bool              // take an A100 without asking when L4 is full
 	NoPrompt  bool              // nobody can be asked: without TakeA100 a full L4 ends the chat

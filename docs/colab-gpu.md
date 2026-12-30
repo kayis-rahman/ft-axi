@@ -194,7 +194,6 @@ The colab CLI keeps its own local log of each run's output, which includes the a
 ### A lost connection during a terminal answer
 
 Loading the model again costs minutes of paid time, so in the terminal a connection that fails during a question does not stop the runtime.
-The page from `--web` still stops it.
 A question whose upload Colab refuses is sent three times.
 A link to the runtime that drops before any of the answer arrived is asked again, three times in all.
 A question that still gets no answer says so and is left out of the conversation; ask it again.
@@ -210,7 +209,7 @@ It passes `tools`, streaming and the whole conversation to the model, with think
 The model holds as many tokens as the build's window, prompt and answer together; a longer request is refused with `exceed_context_size_error`.
 The runtime starts with the command, stops after 5 minutes without a request (`--idle D` changes it) and starts again on the next one.
 While it loads, or while Colab is full, a request gets a 503 to retry.
-The retries every minute work as on the page below. `--max-units` is here a limit per calendar day: the count is kept in the state folder, so restarting the server does not reset it. A server killed while a GPU is up does not record that runtime.
+A refused ask costs nothing, and it asks again every minute until Colab grants a runtime or the server stops; when Colab refuses an L4 it takes an A100 without asking. `--max-units` is here a limit per calendar day: the count is kept in the state folder, so restarting the server does not reset it. A server killed while a GPU is up does not record that runtime.
 A request whose upload Colab refuses is sent three times. A link to the runtime that drops before any of the answer arrived is asked again, three times in all. A request that still fails gets a 502 and the model stays loaded until the idle stop.
 A restarted server takes over the runtime a killed one left loaded.
 
@@ -233,20 +232,6 @@ Each run asks L4 and then A100 once and ends if neither is free; no second run s
 Once the model is up the run keeps serving, and the file says `ready`; a failure that retrying cannot fix writes `failed` and the reason, as does a third lost connection to a runtime.
 While the file exists, later runs ask Colab for nothing; delete it to try again.
 In launchd set `AbandonProcessGroup`, so the idle timer outlives the job.
-
-### On a phone
-
-`fm-colab-gpu chat --web 8473 --owner <key>` puts the chat on a page at `https://<this machine's tailnet name>:8473/`.
-It needs Tailscale signed in on this machine with HTTPS certificates enabled, and runs `tailscale serve` in the foreground, so the address goes away with the command.
-There is no public address: the server listens on localhost, only tailnet devices reach `tailscale serve`, and the page answers only requests from the Tailscale user that owns this machine.
-Anything running on this machine can reach the localhost port directly, so do not use `--web` on a shared machine.
-The page relays each question through the colab CLI as the terminal chat does; nothing on the runtime is exposed.
-Colab's FAQ bars using a web page as the main way in only for runtimes without a paid compute-unit balance, so keep a positive balance.
-
-The runtime starts once the page is up, stops after 5 minutes without a question (or with the Stop button), and the page's Start button rents a new one with a new conversation.
-When Colab refuses an L4 it takes an A100 without asking. While Colab refuses both, the page says whether there is no free machine or the account already holds a GPU, and tries again every minute until it has one or you press Stop; a refused attempt costs nothing.
-`--max-units` (default 5) caps what one server spends across all its runtimes, counted from rental time at the hourly rates above; restarting the command starts the count again.
-The command keeps running between runtimes; end it with Ctrl-C, which also stops a running one.
 
 ## Models and licences
 

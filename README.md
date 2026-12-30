@@ -48,7 +48,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 |---|---|
 | `sim` | Xcode |
 | `browser` | Brave in `/Applications`, and a `browser` section in the settings. Tabs close by themselves at task end only under the Infinitary app; elsewhere run `ft-axi browser tab close-all` |
-| `colab` | the `colab` CLI, signed in. `sfx` also needs a Hugging Face token, `chat` and `test` a settings section, `chat --web` Tailscale |
+| `colab` | the `colab` CLI, signed in. `sfx` also needs a Hugging Face token, `chat` and `test` a settings section |
 | `sheet` | `ffmpeg`, for video only |
 | `flow walk` | a signed-in Flow browser profile, `agent-browser` and `ffmpeg` |
 | `outside` | `asc` for the App Store, `gh` for workflows |
@@ -77,7 +77,7 @@ The program carries no accounts, drives, schedules or models of its own. What di
 
 ## Before you use it
 
-- `colab` rents Google Colab GPUs and spends compute units. It needs the official `colab` CLI, signed in. Google's [Colab FAQ](https://research.google.com/colaboratory/faq.html) restricts some uses, including running mainly through a web page without a paid compute-unit balance; `chat --web` is such a page.
+- `colab` rents Google Colab GPUs and spends compute units. It needs the official `colab` CLI, signed in.
 - `stats` and parts of `memory` read the data of the Infinitary desktop app and are of little use without it.
 - This is one person's working tool, shared as is. There are no releases, builds to download or promises of support.
 

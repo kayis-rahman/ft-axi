@@ -4,9 +4,8 @@ package fmsheet
 // times, write one labelled contact sheet of bounded size, drop near-identical
 // frames and print each tile's full-size path.
 //
-// testdata holds renderings of this repository's chat page
-// (internal/colabgpu/web.html): chat.png as it is, mark.png with one "?" added
-// to the input's hint, stopped.png with its Start button shown.
+// testdata holds renderings of a chat page: chat.png as it is, mark.png with
+// one "?" added to the input's hint, stopped.png with its Start button shown.
 
 import (
 	"bytes"
