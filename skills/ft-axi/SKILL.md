@@ -104,7 +104,7 @@ Print token figures and a project's review summary. It reads only, and prints no
 
 ## timer backup
 
-Copy the app's record (its databases, attachments and saved card files, no secrets) to the drive the settings file names, once a day. Each copy is checked before it takes its day's name, then the days past keep_days are dropped. A failure raises a notification.
+Copy the Infinitary app's record (its databases, attachments and saved card files, no secrets) to the drive the settings file names, once a day. Each copy is checked before it takes its day's name, then the days past keep_days are dropped. A failure raises a notification.
 
 - `ft-axi timer backup plan`: when the copy is due, from where and to where
 - `ft-axi timer backup run`: make today's copy now, replacing one already made today

@@ -31,7 +31,7 @@ const (
 
 // Spec is the tool's command table.
 var Spec = axi.Tool{
-	Description: "Copy the app's record (its databases, attachments and saved card files, no secrets) to the drive the settings file names, once a day. Each copy is checked before it takes its day's name, then the days past keep_days are dropped. A failure raises a notification.",
+	Description: "Copy the Infinitary app's record (its databases, attachments and saved card files, no secrets) to the drive the settings file names, once a day. Each copy is checked before it takes its day's name, then the days past keep_days are dropped. A failure raises a notification.",
 	Commands: []*axi.Command{
 		{Name: "plan", Summary: "when the copy is due, from where and to where"},
 		{Name: "run", Summary: "make today's copy now, replacing one already made today"},
