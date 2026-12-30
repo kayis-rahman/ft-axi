@@ -365,7 +365,7 @@ func parsePrograms(listing string) []process {
 
 // A chat server stays up until someone stops it, and replacing the program
 // leaves a running one as it is, so it must not hold updates back for good.
-var chatServer = regexp.MustCompile(`(^|/)(ft-axi colab|fm-colab-gpu) chat (.* )?--?(api|web)([ =]|$)`)
+var chatServer = regexp.MustCompile(`(^|/)(ft-axi colab|fm-colab-gpu) chat (.* )?--?(api)([ =]|$)`)
 
 // busy says why this Mac is not idle, or "". Idle means no CI job and no ft-axi
 // tool at work: unloading a timer would kill its run. fm-guard is the hook that

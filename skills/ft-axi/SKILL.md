@@ -48,7 +48,7 @@ Run 3D, video, audio and chat models on an on-demand Colab GPU, and test command
 - `ft-axi colab video [flags]`: Wan 2.2 image to video, as MP4
 - `ft-axi colab music [flags]`: ACE-Step 1.5 music beds, one WAV per line, 5-300 s
 - `ft-axi colab sfx [flags]`: Stable Audio Open effects and ambience, 1-47 s
-- `ft-axi colab chat [flags]`: the settings file's model in the terminal, on a private page or as a local API
+- `ft-axi colab chat [flags]`: the settings file's model in the terminal or as a local API
 - `ft-axi colab up [flags]`: start the chat API if it is not running and print its key, "none"
 - `ft-axi colab test [flags] -- <command>...`: run a listed repository's tests on a shared warm Colab machine without a GPU
 - `ft-axi colab test warm [flags]`: start a test runtime ahead of the next run

@@ -19,7 +19,7 @@ import (
 // "Give me the URL for the API": a program on this computer asks in OpenAI's
 // format and gets the model's own reply back, streamed, whole or refused.
 func TestAPIRelaysTheModelsReply(t *testing.T) {
-	r, w := newPage(t, 5)
+	r, w := newServer(t, 5)
 	server := httptest.NewUnstartedServer(nil)
 	server.Config.Handler = w.API(server.Listener.Addr().String())
 	server.Start()
@@ -73,7 +73,7 @@ func TestAPIRelaysTheModelsReply(t *testing.T) {
 // The model is for this computer: another site's name or a browser's form post
 // reaches nothing and rents nothing.
 func TestAPIRefusesOtherOrigins(t *testing.T) {
-	_, w := newPage(t, 5)
+	_, w := newServer(t, 5)
 	api := w.API("127.0.0.1:8474")
 	for _, c := range []struct {
 		host, kind string
@@ -128,7 +128,7 @@ func readLast(t *testing.T, r *chatRun, name string) string {
 // scheduler one run asks each GPU once, and says why it ended.
 func TestOnceAsksEachGPUOnceAndReportsNoGPU(t *testing.T) {
 	t.Setenv("FAKE_COLAB_FULL", "L4 A100")
-	r, w := newPage(t, 5)
+	r, w := newServer(t, 5)
 	ended := make(chan error, 1)
 	w.Once, w.OnDown = true, func(err error) { ended <- err }
 	w.retry = time.Millisecond
@@ -151,7 +151,7 @@ func TestOnceAsksEachGPUOnceAndReportsNoGPU(t *testing.T) {
 // asked for again, up to the third time.
 func TestALostConnectionIsAskedAgainTwice(t *testing.T) {
 	t.Setenv("FAKE_COLAB_EXEC", "lost")
-	_, w := newPage(t, 5)
+	_, w := newServer(t, 5)
 	ended := make(chan error, 1)
 	w.Once, w.OnDown = true, func(err error) { ended <- err }
 	w.Start()
@@ -205,7 +205,7 @@ func fakeDroppedLink(notebook string) {
 // load is tried again, and a lost answer does not cost the loaded model.
 func TestADroppedLinkKeepsTheModel(t *testing.T) {
 	t.Setenv("FAKE_COLAB_DROPS", "chat.ipynb:1")
-	r, w := newPage(t, 5)
+	r, w := newServer(t, 5)
 	server := httptest.NewUnstartedServer(nil)
 	server.Config.Handler = w.API(server.Listener.Addr().String())
 	server.Start()
@@ -254,7 +254,7 @@ func TestARefusedUploadKeepsTheModelLoaded(t *testing.T) {
 	pause := uploadPause
 	uploadPause = time.Millisecond
 	t.Cleanup(func() { uploadPause = pause })
-	r, w := newPage(t, 5)
+	r, w := newServer(t, 5)
 	server := httptest.NewUnstartedServer(nil)
 	server.Config.Handler = w.API(server.Listener.Addr().String())
 	server.Start()

@@ -33,6 +33,7 @@ func TestRefusesAWrongLineBeforeAnyWork(t *testing.T) {
 		"music --owner k --out d",
 		"chat --owner k --until-up f",
 		"chat --owner k --api 1 --a100",
+		"chat --owner k --web 8475",
 		"chat --owner k --account 3",
 		"up",
 		"sweep",

@@ -2,20 +2,14 @@ package colabgpu
 
 import (
 	"context"
-	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"strings"
 	"sync"
 	"time"
 )
-
-//go:embed web.html
-var webPage []byte
 
 // minRun is the least paid time worth renting for: loading alone takes about 4.5
 // minutes.
@@ -29,11 +23,10 @@ const retryEvery = time.Minute
 
 var errBudget = errors.New("the spending limit is reached")
 
-// Web serves the chat as one private page. The page relays to the runtime through
-// the colab CLI, so the runtime itself stays unreachable, as Colab's terms require.
-type Web struct {
-	Host     string      // the only Host header answered
-	User     string      // the only Tailscale login answered
+// Server serves the chat model behind the local OpenAI-compatible API. Requests
+// are relayed to the runtime through the colab CLI, so the runtime itself stays
+// unreachable, as Colab's terms require.
+type Server struct {
 	MaxUnits float64     // compute units this server may spend over all its runtimes
 	Once     bool        // ask each GPU once rather than retrying while Colab is full
 	OnUp     func()      // the model is loaded
@@ -49,11 +42,9 @@ type Web struct {
 	mu        sync.Mutex
 	state     string // "stopped", "waiting", "requesting", "starting", "ready" or "answering"
 	note      string
-	messages  []message
 	questions chan string
 	calls     chan *Call
 	ended     chan struct{} // closed when the run that takes calls is over
-	stop      context.CancelFunc
 	gpu       string
 	spent     float64 // of runtimes already released
 	rate      float64
@@ -62,17 +53,17 @@ type Web struct {
 	budget    *time.Timer
 }
 
-// NewWeb returns a server whose runtimes live no longer than ctx.
-func NewWeb(ctx context.Context, t *Tool, host, user string, maxUnits float64) *Web {
-	return &Web{Host: host, User: user, MaxUnits: maxUnits, tool: t, ctx: ctx, state: "stopped", minRun: minRun, retry: retryEvery}
+// NewServer returns a server whose runtimes live no longer than ctx.
+func NewServer(ctx context.Context, t *Tool, maxUnits float64) *Server {
+	return &Server{MaxUnits: maxUnits, tool: t, ctx: ctx, state: "stopped", minRun: minRun, retry: retryEvery}
 }
 
 // Wait returns once no runtime of this server is left being released.
-func (w *Web) Wait() { w.wg.Wait() }
+func (w *Server) Wait() { w.wg.Wait() }
 
 // Start rents a runtime and loads the model, unless one is already up or too
 // little of the budget is left.
-func (w *Web) Start() {
+func (w *Server) Start() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.state != "stopped" || w.ctx.Err() != nil {
@@ -89,26 +80,22 @@ func (w *Web) Start() {
 	ctx, cancel := context.WithCancelCause(w.ctx)
 	w.questions = make(chan string, 1)
 	w.calls, w.ended = make(chan *Call), make(chan struct{})
-	w.stop = func() { cancel(context.Canceled) }
 	w.state, w.note, w.gpu = "requesting", "", ""
-	if len(w.messages) > 0 {
-		w.messages = append(w.messages, message{"note", "New conversation. The model does not remember what is above."})
-	}
 	w.wg.Add(1)
 	go w.run(ctx, cancel, w.questions, w.calls, w.ended)
 }
 
-func (w *Web) affords(rate float64) bool {
+func (w *Server) affords(rate float64) bool {
 	return (w.MaxUnits-w.spent)/rate*float64(time.Hour) >= float64(w.minRun)
 }
 
 // run is one runtime's whole life.
-func (w *Web) run(ctx context.Context, cancel context.CancelCauseFunc, questions <-chan string, calls <-chan *Call, ended chan<- struct{}) {
+func (w *Server) run(ctx context.Context, cancel context.CancelCauseFunc, questions <-chan string, calls <-chan *Call, ended chan<- struct{}) {
 	defer w.wg.Done()
 	defer close(ended)
 	defer cancel(nil)
 	tool := *w.tool
-	tool.Stdout = answerWriter{w}
+	tool.Stdout = io.Discard
 	chat := Chat{
 		Questions: questions,
 		Calls:     calls,
@@ -138,10 +125,6 @@ func (w *Web) run(ctx context.Context, cancel context.CancelCauseFunc, questions
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			w.state, w.note, w.activeAt = "ready", note, time.Now()
-			// The terminal's closing newline has no place in the page's bubble.
-			if n := len(w.messages); n > 0 {
-				w.messages[n-1].Content = strings.TrimRight(w.messages[n-1].Content, "\n")
-			}
 		},
 	}
 	var err error
@@ -198,7 +181,7 @@ func (w *Web) run(ctx context.Context, cancel context.CancelCauseFunc, questions
 
 // rented starts the meter for gpu and ends the runtime before it can spend past
 // the limit.
-func (w *Web) rented(gpu string, cancel context.CancelCauseFunc) {
+func (w *Server) rented(gpu string, cancel context.CancelCauseFunc) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if gpu == "" { // nothing was had, so nothing is charged
@@ -219,7 +202,7 @@ func (w *Web) rented(gpu string, cancel context.CancelCauseFunc) {
 }
 
 // charge adds the running meter to spent and stops it.
-func (w *Web) charge() {
+func (w *Server) charge() {
 	if w.budget != nil {
 		w.budget.Stop()
 		w.budget = nil
@@ -240,7 +223,7 @@ func (w *Web) charge() {
 
 // today takes over what has been spent today, by this server or one before it.
 // The caller holds mu.
-func (w *Web) today() {
+func (w *Server) today() {
 	if w.DayFile == "" {
 		return
 	}
@@ -253,7 +236,7 @@ func (w *Web) today() {
 	w.spent = units
 }
 
-func (w *Web) running() float64 {
+func (w *Server) running() float64 {
 	if w.rentedAt.IsZero() {
 		return 0
 	}
@@ -261,119 +244,9 @@ func (w *Web) running() float64 {
 	return w.rate * time.Now().Round(0).Sub(w.rentedAt.Round(0)).Hours()
 }
 
-// answerWriter adds the streamed answer to the page's last message.
-type answerWriter struct{ w *Web }
-
-func (a answerWriter) Write(p []byte) (int, error) {
-	a.w.mu.Lock()
-	defer a.w.mu.Unlock()
-	if n := len(a.w.messages); n > 0 {
-		if a.w.messages[n-1].Role != "assistant" {
-			a.w.messages = append(a.w.messages, message{Role: "assistant"})
-			n++
-		}
-		a.w.messages[n-1].Content += string(p)
-	}
-	return len(p), nil
-}
-
 func short(d time.Duration) string {
 	if d >= time.Minute && d%time.Minute == 0 {
 		return fmt.Sprintf("%d minutes", d/time.Minute)
 	}
 	return d.String()
-}
-
-type webState struct {
-	State    string    `json:"state"`
-	Note     string    `json:"note"`
-	GPU      string    `json:"gpu"`
-	Rate     float64   `json:"rate"`
-	Used     float64   `json:"used"`
-	Max      float64   `json:"max"`
-	IdleLeft int       `json:"idleLeft"` // seconds, while ready
-	Messages []message `json:"messages"`
-}
-
-func (w *Web) snapshot() webState {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	s := webState{State: w.state, Note: w.note, Max: w.MaxUnits,
-		Used: w.spent + w.running(), Messages: append([]message{}, w.messages...)}
-	// The meter runs from the request, but a GPU Colab has not granted has no
-	// rate to show.
-	switch w.state {
-	case "starting", "ready", "answering":
-		s.GPU, s.Rate = w.gpu, w.rate
-	}
-	if w.state == "ready" {
-		s.IdleLeft = max(0, int((w.tool.Idle - time.Since(w.activeAt)).Seconds()))
-	}
-	return s
-}
-
-func (w *Web) ask(question string) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.state != "ready" {
-		return fmt.Errorf("not ready for a question: the chat is %s", w.state)
-	}
-	select {
-	case w.questions <- question:
-	default:
-		return errors.New("the last question is still waiting")
-	}
-	w.messages = append(w.messages, message{"user", question})
-	w.state, w.note = "answering", ""
-	return nil
-}
-
-func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
-	// tailscale serve sets the login from the caller's own device and drops any
-	// the caller sent. The Host check keeps another site's name, pointed at this
-	// machine, from reaching the page.
-	if r.Host != w.Host || r.Header.Get("Tailscale-User-Login") != w.User {
-		http.Error(rw, "forbidden", http.StatusForbidden)
-		return
-	}
-	rw.Header().Set("Cache-Control", "no-store")
-	switch r.Method + " " + r.URL.Path {
-	case "GET /":
-		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = rw.Write(webPage)
-		return
-	case "GET /state":
-	case "POST /start", "POST /stop", "POST /ask":
-		// Another site cannot send this header without a preflight, which is refused.
-		if r.Header.Get("X-Fm-Chat") != "1" {
-			http.Error(rw, "forbidden", http.StatusForbidden)
-			return
-		}
-		switch r.URL.Path {
-		case "/start":
-			w.Start()
-		case "/stop":
-			w.mu.Lock()
-			if w.state != "stopped" {
-				w.stop()
-			}
-			w.mu.Unlock()
-		case "/ask":
-			raw, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, 64<<10))
-			question := strings.TrimSpace(string(raw))
-			if err != nil || question == "" || question == "/exit" {
-				http.Error(rw, "send one question of up to 64 KB", http.StatusBadRequest)
-				return
-			}
-			if err := w.ask(question); err != nil {
-				http.Error(rw, err.Error(), http.StatusConflict)
-				return
-			}
-		}
-	default:
-		http.NotFound(rw, r)
-		return
-	}
-	rw.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(rw).Encode(w.snapshot())
 }

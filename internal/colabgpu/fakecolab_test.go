@@ -116,7 +116,7 @@ func fakeTests() {
 }
 
 // holdUntil blocks the call while env names a file that does not exist yet, so a
-// test can look at the page during it.
+// test can look at the server during it.
 func holdUntil(env string) {
 	for file := os.Getenv(env); file != ""; time.Sleep(10 * time.Millisecond) {
 		if _, err := os.Stat(file); err == nil {
