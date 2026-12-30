@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -23,7 +22,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
 	"github.com/kayis-rahman/ft-axi/internal/settings"
 )
 
@@ -286,16 +284,7 @@ func (c *Client) launch(ctx context.Context, dir, text string) (string, error) {
 	// question whether to trust the folder, which nothing here could answer.
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "CCR_FORCE_BUNDLE=") })
 	cmd.Env = append(cmd.Env, "CLAUDE_CODE_SANDBOXED=1")
-	term, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 100, Cols: 1000})
-	if err != nil {
-		return "", fmt.Errorf("claude: %w", err)
-	}
-	defer term.Close()
-	var out bytes.Buffer
-	// Reading ends in an error when the program closes its terminal.
-	_, _ = io.Copy(&out, term)
-	err = cmd.Wait()
-	said := strings.TrimSpace(reEscape.ReplaceAllString(out.String(), ""))
+	said, err := runTerminal(cmd)
 	if ctx.Err() != nil {
 		err = fmt.Errorf("no answer in %s", launchTimeout)
 	}

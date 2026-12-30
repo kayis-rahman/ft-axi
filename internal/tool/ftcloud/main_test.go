@@ -115,7 +115,7 @@ func (w world) cloud(wantCode int, args ...string) string {
 	return out.String()
 }
 
-var reID = regexp.MustCompile(`(?m)^  ([0-9a-f]{8}),`)
+var reID = regexp.MustCompile(`(?m)^  "?([0-9a-f]{8})"?,`)
 
 func (w world) start(owner string) string {
 	w.t.Helper()
