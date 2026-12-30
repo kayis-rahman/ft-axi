@@ -12,7 +12,7 @@ This repository is public. The check keeps your own names (apps, projects, compu
    "guard": {"private_names": {"list": "~/.config/ft-axi/private-names.txt", "repos": ["example/tool"]}}
    ```
 
-4. Have the `fm-guard` hook on for your agents (see [AGENTS.md](../AGENTS.md)).
+4. Have the `fm-guard` hook on for your agents (see [the fm-guard hook](guard.md)).
 
 `ft-axi names` shows how many names the computer holds, or why the check is off or failing. Run it after setting up: a computer with no `private_names` section pushes unchecked.
 

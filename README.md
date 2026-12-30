@@ -59,8 +59,10 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 
 ## More docs
 
-- [Installing](docs/install.md) and [settings](docs/settings.md)
-- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md), [codespace](docs/codespace.md)
+- [Installing](docs/install.md), [settings](docs/settings.md) and [AXI conventions](docs/axi.md)
+- [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md), [Flow credit balance](docs/flow.md), [codespace](docs/codespace.md)
+- [Simulator lease](docs/sim.md), [browser profiles](docs/browser.md), [Lightpanda](docs/lightpanda.md)
+- [Contact sheets](docs/sheet.md), [memory](docs/memory.md), [stats](docs/stats.md), [outside checks](docs/outside.md), [fm-guard hook](docs/guard.md), [private names](docs/private-names.md)
 - Timers: [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md)
 - [Programs left running from a build folder](docs/stop-folder.md)
 - [Contributing](CONTRIBUTING.md): report issues and send pull requests

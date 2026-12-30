@@ -113,7 +113,7 @@ The count misses runtimes another computer rents.
 The idle stop cannot act while this Mac sleeps.
 
 Which repositories may be sent, what each needs on the runtime and which account is asked first come from `colab_test` in the [settings file](settings.md). Without it nothing is sent.
-Sending code to Colab gives it to Google under its terms.
+Sending code to Colab gives it to Google under its terms. Which runs to send there instead of running on this Mac is the owner's rule.
 
 ## Queue first, then Colab
 
