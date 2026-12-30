@@ -83,7 +83,7 @@ Five keys in the settings file's `cache` section turn these on. Each is off when
 
 Nothing is deleted that a program has open, works in, runs from or names on its command line, nor a folder with a volume mounted inside or an attached disk image's file. If what programs hold cannot be read, nothing is deleted.
 
-Videos (`.mp4`, `.mov`, `.m4v`, `.mkv`, `.webm`, `.avi`) are never deleted. They move to the same drive's `Archive/build-videos/` or `Archive/temp-videos/`, which nothing empties.
+Videos (`.mp4`, `.mov`, `.m4v`, `.mkv`, `.webm`, `.avi`) are never deleted. They move to `build-videos/` or `temp-videos/` in the same drive's archive folder, which nothing empties: `offload/Archive/` on the work drive, whose top folder may be writable by an administrator only, and `Archive/` on the tools drive. Where that folder cannot be made or written, the folder holding the video stays and the run fails.
 
 ### Idle working copies
 
