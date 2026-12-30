@@ -108,7 +108,8 @@ every minute, and Ctrl-C gives up. With a second account signed in, jobs and cha
 and then account 2; usage and sweep cover both.
 test runs a command on Colab instead of this Mac, outside its heavy-run line, and never runs it here.
 It sends tracked and unignored new files, never keys or .env files, and only from repositories on
-the settings list. One runtime without a GPU stays warm for 15 idle minutes, shared by every owner.
+the settings list. A *.env file holding no key, such as an engine version and checksum, is sent.
+One runtime without a GPU stays warm for 15 idle minutes, shared by every owner.
 In the terminal chat, /exit or Ctrl-D leaves the runtime warm; --stop, Ctrl-C or closing the terminal
 stops it. When no L4 is free, a person at a terminal is asked before an A100 is taken; a program is
 refused unless it passed --a100. --web takes an A100 by itself.
