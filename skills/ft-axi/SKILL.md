@@ -1,6 +1,6 @@
 ---
 name: ft-axi
-description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks, a private-name check before a push and a GitHub codespace. Cache trimming also runs on Linux. Use it for any of those on a Mac."
+description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks, a private-name check before a push, a GitHub codespace and Claude cloud sessions. Cache trimming also runs on Linux. Use it for any of those on a Mac."
 ---
 
 # ft-axi
@@ -195,6 +195,14 @@ Create, start, stop, delete and show the one GitHub codespace of the settings fi
 - `ft-axi codespace start`: start it and wait until it is available
 - `ft-axi codespace stop`: stop it and wait until it is shut down; its disk is kept
 - `ft-axi codespace delete <name>`: delete the codespace of that name; refused while GitHub reports uncommitted or unpushed work, or reports nothing about it
+
+## cloud
+
+Send a task's coding to a Claude Code cloud session, and fetch the branch it pushes.
+
+- `ft-axi cloud start [flags]`: start a session from the default branch as it is now; it uses the weekly Claude allowance, and the session can push to the repository
+- `ft-axi cloud fetch <id> [flags]`: fetch the session's branch into a checkout, show its report once it is done, and compare it with the default branch as it is now
+- `ft-axi cloud drop <id> [flags]`: forget a session that will not finish, freeing its slot; it does not stop the session
 
 ## install
 

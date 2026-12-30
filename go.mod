@@ -7,6 +7,7 @@ require github.com/coder/websocket v1.8.14
 require golang.org/x/image v0.36.0
 
 require (
+	github.com/creack/pty v1.1.24
 	gopkg.in/yaml.v3 v3.0.1
 	mvdan.cc/sh/v3 v3.12.0
 )

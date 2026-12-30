@@ -62,6 +62,7 @@
     "private_names": {"list": "~/.config/ft-axi/private-names.txt", "repos": ["example/tool"]}
   },
   "codespace": {"repo": "example/app", "budget_checked": "2026-01-02"},
+  "cloud": {"repos": ["example/app"], "model": "claude-sonnet-5-6"},
   "ci": {
     "github_owner": "example",
     "repos": ["app", "other"],
@@ -82,6 +83,7 @@
 | `stores` | `ft-axi outside stores`, `ft-axi timer stores` | it stops with an error; `outside check` does not need it |
 | `guard` | `ft-axi guard`, `ft-axi names` | the Python rule and the private-name check are off |
 | `codespace` | `ft-axi codespace` | it stops with an error |
+| `cloud` | `ft-axi cloud` | `start`, `fetch` and `drop` stop with an error |
 | `ci` | `ft-axi ci` run bare | it stops with an error; `ci why`, `ci logs` and `ci audit --repo` do not need it |
 
 - `browser`: each profile needs its own `port`. With a `label` it also needs a `colour`, and no two profiles share either. `cache_dir` is a folder for profile caches on another drive; while it is missing, profiles cache inside themselves.
@@ -90,6 +92,7 @@
 - `testlab`: all seven days are required.
 - `guard`: `refuse_python` turns on the Python rule. `private_names` turns on the [private-name check](private-names.md): `list` is the file of names (a whole path or `~/…`) and `repos` the public repositories, by `owner/name`. An older build refuses a file that has `private_names`, so install first.
 - `codespace`: `repo` is the `owner/name` whose codespace is kept. `budget_checked` is the day someone saw the account's $0 Codespaces budget that stops usage; `create` refuses without it. See [codespace](codespace.md). An older build refuses a file that has this section, so install first.
+- `cloud`: `repos` are the `owner/name` a cloud session may be started for, each connected to Claude by its owner. `model`, `max_sessions` (2) and `keep_percent` (20) may be left out. See [Claude cloud sessions](cloud.md). An older build refuses a file that has this section, so install first.
 - `ci`: `github_owner` and `repos` are required; `other_runners` are labels of self-hosted runners `ci audit` asks no size label of. See [CI checks](ci.md) for the rest; an older build refuses a file that has this section, so install first.
 - `chat`: `files` are one build's downloads, a split model's first part first. The build with the highest `min_gpu_mib` the GPU reaches is used; one build must have `0`. `loaded_mib` is graphics memory the smallest build fills, used to tell that the model is on the GPU.
 - `colab_test`: `repos` are the only repositories whose files `colab test` and `test run` may send, by the `owner/name` of their `origin` on GitHub. `first_account` (`"1"` or `"2"`) is asked first, `monthly_units` caps a calendar month and `account2_floor` is the balance left on the second account. Each tool is a `.zip` or tar archive unpacked into `$TOOLS/<name>` once per runtime after its `sha256` or `sha512` is checked; `apt` names Ubuntu packages; `env` values may name `$TOOLS` and `$PATH`. An older build refuses a file with this section, so install first.

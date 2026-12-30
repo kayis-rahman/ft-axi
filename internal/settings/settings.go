@@ -32,7 +32,9 @@ type Settings struct {
 	// ColabTest is who may send test runs to Colab and within what spend.
 	ColabTest *ColabTest `json:"colab_test,omitempty"`
 	Codespace *Codespace `json:"codespace,omitempty"`
-	Guard     Guard      `json:"guard"`
+	// Cloud is where coding may be sent to Claude Code cloud sessions.
+	Cloud *Cloud `json:"cloud,omitempty"`
+	Guard Guard  `json:"guard"`
 }
 
 // Browser lists the kept Brave profiles.
@@ -263,6 +265,56 @@ type CircleCI struct {
 	Credits int    `json:"credits"`
 	// ResetDay is the day of the month, UTC, the credits renew on.
 	ResetDay int `json:"reset_day"`
+}
+
+// Cloud names the repositories `cloud` may start sessions for. A session there
+// sees the history and can push to any branch GitHub does not protect.
+type Cloud struct {
+	// Repos are owner/name on GitHub, each connected to Claude by its owner.
+	Repos []string `json:"repos"`
+	// Model is the model sessions use; "" leaves it to Claude Code.
+	Model string `json:"model,omitempty"`
+	// MaxSessions is how many may be open at once; 0 means 2.
+	MaxSessions int `json:"max_sessions,omitempty"`
+	// KeepPercent of the weekly allowance is left to other work; 0 means 20.
+	KeepPercent int `json:"keep_percent,omitempty"`
+}
+
+// Sessions is MaxSessions or its default.
+func (c Cloud) Sessions() int {
+	if c.MaxSessions == 0 {
+		return 2
+	}
+	return c.MaxSessions
+}
+
+// Keep is KeepPercent or its default.
+func (c Cloud) Keep() int {
+	if c.KeepPercent == 0 {
+		return 20
+	}
+	return c.KeepPercent
+}
+
+// LoadCloud returns the cloud section.
+func LoadCloud() (*Cloud, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	c := s.Cloud
+	if c == nil || len(c.Repos) == 0 {
+		return nil, missing("cloud")
+	}
+	if c.MaxSessions < 0 || c.KeepPercent < 0 || c.KeepPercent > 99 {
+		return nil, errors.New("cloud max_sessions cannot be negative and keep_percent is 0 to 99")
+	}
+	for _, r := range c.Repos {
+		if !reRepo.MatchString(r) {
+			return nil, fmt.Errorf("cloud repo %q is not owner/name", r)
+		}
+	}
+	return c, nil
 }
 
 // Guard holds the guard's optional rules.

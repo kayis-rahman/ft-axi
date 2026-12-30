@@ -22,6 +22,14 @@ Every tool follows the AXI rules (github.com/kunchenguid/axi): results and error
 - Run `ft-axi test run` directly, never inside `infinitary-load-axi run`. A move to Colab sends files and spends compute units under the `colab test` limits.
 - The `colab` CLI keeps its own sign-in: never read, print or copy it. `sfx` also needs a Hugging Face token (`hf auth login`): never print it.
 
+### Claude cloud sessions
+
+- `ft-axi cloud start` uses the weekly Claude allowance. Only the task that owns the work sends it, under its own `--owner` key.
+- Send Linux work that needs no secret, device or live data; Mac, Xcode, simulator and Pi work stays local.
+- At most two sessions at once, none starting at 20% of the weekly allowance left; do not raise either limit or start a session some other way.
+- A session starts from current main; check its branch against main again, test and review it, before the pull request.
+- Listing a repository in the settings file's `cloud.repos`, or connecting the Claude GitHub App to it, is the owner's call: a session sees its history and can push to it ([Claude cloud sessions](docs/cloud.md)).
+
 ### Simulators
 
 - Run anything that uses any iOS simulator, a temporary iPad included, through `bin/fm-sim run` ([Simulator lease](docs/sim.md)). Use one device per run and never nest runs for two devices.
@@ -94,6 +102,7 @@ Usage, setup, flags and explanation for each tool are in `docs/`:
 | Outside checks and store status | [Outside checks](docs/outside.md) |
 | CI checks, audit and running-job status | [CI checks](docs/ci.md) |
 | GitHub codespace | [Codespace](docs/codespace.md) |
+| Claude cloud sessions | [Claude cloud sessions](docs/cloud.md) |
 | Release numbers, notes and candidate | [Release numbers and notes](docs/release.md) |
 | Private-name check | [Private-name check](docs/private-names.md) |
 | Guard hook behaviour and install | [The fm-guard hook](docs/guard.md) |

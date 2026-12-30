@@ -28,6 +28,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmstorestimer"
 	"github.com/kayis-rahman/ft-axi/internal/tool/fmtestlabtimer"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftci"
+	"github.com/kayis-rahman/ft-axi/internal/tool/ftcloud"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftcodespace"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftflow"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftflowwalk"
@@ -68,6 +69,7 @@ var tools = []tool{
 	{"ci", &ftci.Spec, ftci.Main},
 	{"test", &fttest.Spec, fttest.Main},
 	{"codespace", &ftcodespace.Spec, ftcodespace.Main},
+	{"cloud", &ftcloud.Spec, ftcloud.Main},
 }
 
 // own are ft-axi's actions that set a Mac up. They never were programs of
@@ -83,7 +85,7 @@ var late = []tool{
 	{"timer update", &ftupdate.Spec, func(args []string) { ftupdate.Main(args, oldNames()) }},
 }
 
-const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks, a private-name check before a push and a GitHub codespace. Cache trimming also runs on Linux."
+const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, cache trimming, reports, app release numbers, CI checks, a private-name check before a push, a GitHub codespace and Claude cloud sessions. Cache trimming also runs on Linux."
 
 func main() {
 	name := filepath.Base(os.Args[0])
