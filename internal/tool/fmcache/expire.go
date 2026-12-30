@@ -55,7 +55,13 @@ func systemExpiry(now time.Time, caches []cachetrim.Cache) (*expiry, error) {
 	}
 	var drives []cleanup.Drive
 	if isDir(set.WorkDrive) {
-		drives = append(drives, cleanup.Drive{Root: set.WorkDrive, Temp: filepath.Join(set.WorkDrive, "tmp")})
+		drives = append(drives, cleanup.Drive{
+			Root: set.WorkDrive,
+			Temp: filepath.Join(set.WorkDrive, "tmp"),
+			// A drive's top folder can be writable by an administrator only, and
+			// offload/ is the owner's.
+			Archive: filepath.Join(set.WorkDrive, "offload", "Archive"),
+		})
 	}
 	if isDir(set.ToolsDrive) {
 		drives = append(drives, cleanup.Drive{Root: set.ToolsDrive})

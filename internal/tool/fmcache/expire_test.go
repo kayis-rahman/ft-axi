@@ -1,6 +1,7 @@
 package fmcache
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -167,5 +168,44 @@ func TestWorkingCopiesAreReachedWithNoDrive(t *testing.T) {
 		if e.options.Worktrees != want {
 			t.Errorf("%s: working copies %q, want %q", settings, e.options.Worktrees, want)
 		}
+	}
+}
+
+// Intent (the task's goal): the work drive's top folder is the administrator's,
+// so the hourly job archives that drive's videos under its offload folder.
+func TestWorkDriveVideosMoveWithoutWritingItsTopFolder(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("temporary files are expired only on a Mac")
+	}
+	home, work := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	file := filepath.Join(home, ".config/ft-axi/settings.json")
+	writeOld(t, file, 0)
+	if err := os.WriteFile(file, fmt.Appendf(nil, `{"cache":{"temp_days":3,"work_drive":%q}}`, work), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	take := filepath.Join(work, "tmp/TestPicture1/take.mp4")
+	writeOld(t, take, 7)
+	if err := os.Mkdir(filepath.Join(work, "offload"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(work, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(work, 0o755) })
+
+	e, err := systemExpiry(time.Now().Add(96*time.Hour), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := runExpiry(&out, e, false, nil); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if _, err := os.Stat(filepath.Dir(take)); !os.IsNotExist(err) {
+		t.Errorf("the temporary folder stayed: %v\n%s", err, out.String())
+	}
+	if info, err := os.Stat(filepath.Join(work, "offload/Archive/temp-videos/TestPicture1/take.mp4")); err != nil || info.Size() != 7 {
+		t.Errorf("the video was not archived: %v", err)
 	}
 }

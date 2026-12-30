@@ -34,9 +34,12 @@ const (
 
 var videoExtensions = []string{".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 
-// Drive is one extra drive: its root, under which BuildCache and Archive sit.
+// Drive is one extra drive: its root, under which BuildCache sits.
 type Drive struct {
 	Root string
+	// Archive is where the drive's videos move to, "" for Archive under Root. It
+	// must be on the same volume: a video is renamed there, never copied.
+	Archive string
 	// Temp is the drive's temporary folder, "" where it has none.
 	Temp string
 	// Internal is the disk of a computer with no extra drive, Root a folder on
@@ -79,7 +82,7 @@ type Item struct {
 	Path string
 	Why  string
 	Size int64
-	// Videos counts the videos moved to the drive's Archive folder first.
+	// Videos counts the videos moved to the drive's archive folder first.
 	Videos int
 }
 
@@ -241,8 +244,8 @@ func (r *run) remove(f folder, t tree, why string) error {
 }
 
 // delete removes path, a folder or a file. A video is never deleted: it moves
-// to the drive's Archive folder, a rename on the same drive.
-func (r *run) delete(drive, archive, path string, t tree, why string) error {
+// to the folder kind of the drive's archive folder.
+func (r *run) delete(drive, kind, path string, t tree, why string) error {
 	item := Item{Path: path, Why: why, Size: t.size, Videos: len(t.videos)}
 	for _, v := range t.videos {
 		item.Size -= v.size
@@ -253,7 +256,7 @@ func (r *run) delete(drive, archive, path string, t tree, why string) error {
 			if err != nil {
 				return err
 			}
-			if err := move(v.path, filepath.Join(drive, "Archive", archive, rel)); err != nil {
+			if err := move(v.path, filepath.Join(r.archive(drive), kind, rel)); err != nil {
 				r.Kept = append(r.Kept, fmt.Sprintf("%s: a video could not be moved out: %v", path, err))
 				return err
 			}
@@ -265,6 +268,16 @@ func (r *run) delete(drive, archive, path string, t tree, why string) error {
 	r.planned[drive] += item.Size
 	r.Removed = append(r.Removed, item)
 	return nil
+}
+
+// archive is where the videos of the drive at root move to.
+func (r *run) archive(root string) string {
+	for _, d := range r.Drives {
+		if d.Root == root && d.Archive != "" {
+			return d.Archive
+		}
+	}
+	return filepath.Join(root, "Archive")
 }
 
 // move renames from to to, or to a numbered name where to is taken.
