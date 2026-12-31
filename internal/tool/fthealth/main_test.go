@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kayis-rahman/ft-axi/internal/health"
+	"github.com/kayis-rahman/ft-axi/internal/nightly"
 	"github.com/kayis-rahman/ft-axi/internal/settings"
 	"github.com/kayis-rahman/ft-axi/internal/settings/settingstest"
 )
@@ -147,5 +148,45 @@ func launching(loaded map[string]int) func(string) (string, bool) {
 			return "", false
 		}
 		return fmt.Sprintf("state = not running\nruns = 1\nlast exit code = %d\n", code), true
+	}
+}
+
+// Intent (nightly results): `ft-axi health check` prints the failed step and its first error.
+func TestCheckPrintsTheFailedNightlyStep(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settingstest.Write(t, home, settings.Settings{Nightly: &settings.Nightly{
+		GitHubOwner: "example", TimeZone: "Europe/Dublin",
+		Jobs: []settings.Job{{Repo: "alpha", Workflow: "ci.yml"}},
+	}})
+	dir := filepath.Join(home, "Library", "Application Support", "fm-nightly-timer")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"date":"2026-12-31","results":{"alpha ci.yml":{"workflow":"ci.yml","result":"passed"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	env := runtimeEnv{
+		deps: health.Deps{
+			Launchctl:   launching(map[string]int{health.UpdateLabel: 0, health.NightlyLabel: 0}),
+			GitHubCheck: func(context.Context) health.GitHubResult { return health.GitHubResult{State: "ok"} },
+			NightlyResults: func(context.Context, time.Time, *settings.Nightly) ([]nightly.JobResult, error) {
+				return []nightly.JobResult{{Repo: "alpha", Workflow: "ci.yml", Result: "failed", Step: "Run tests", Error: "TestFoo failed", RunID: 9}}, nil
+			},
+		},
+		now:       func() time.Time { return now },
+		statePath: func() (string, error) { return filepath.Join(home, "health.json"), nil },
+	}
+	var out bytes.Buffer
+	code := runWith([]string{"check"}, &out, env)
+	if code != 1 {
+		t.Fatalf("check exited %d, want 1; output:\n%s", code, out.String())
+	}
+	got := out.String()
+	for _, want := range []string{"nightly_jobs", "alpha", "ci.yml", "failed", "Run tests", "TestFoo failed", "nightly-run:9"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("check output missing %q:\n%s", want, got)
+		}
 	}
 }

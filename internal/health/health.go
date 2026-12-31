@@ -2,8 +2,8 @@
 // whether each configured timer's launch agent is loaded, its last exit and its
 // last successful run against its schedule, a refused GitHub sign-in, an ended
 // Apple web session as the stores timer saved it, ft-axi crash reports since the
-// last install, and unread low-space notices. Its timer posts one Mac
-// notification per change and says when a fault clears.
+// last install, unread low-space notices, and each nightly job's result. Its
+// timer posts one Mac notification per change and says when a fault clears.
 package health
 
 import (
@@ -57,6 +57,9 @@ type Deps struct {
 	GitHubCheck func(context.Context) GitHubResult
 	// Notify posts one Mac notification.
 	Notify func(string) error
+	// NightlyResults reads each nightly job's conclusion. Nil uses the real
+	// read, which only sends GET. It never starts, reruns or uploads a workflow.
+	NightlyResults func(context.Context, time.Time, *settings.Nightly) ([]nightly.JobResult, error)
 }
 
 // GitHubResult is the state of the gh sign-in.
@@ -117,6 +120,8 @@ type Report struct {
 	InstalledAt time.Time
 	LowSpace    []LowSpace
 	Faults      []Fault
+	NightlyJobs []nightly.JobResult
+	NightlyRead string
 }
 
 var lastExitLine = regexp.MustCompile(`(?m)^[ \t]*last exit code = (-?[0-9]+)[ \t]*$`)
@@ -187,8 +192,44 @@ func nightlyTimer(now time.Time, home string, cfg *settings.Nightly, errCfg erro
 }
 
 type nightlyState struct {
-	Date string            `json:"date"`
-	Done map[string]string `json:"done"`
+	Date    string                       `json:"date"`
+	Done    map[string]string            `json:"done"`
+	Results map[string]nightly.JobResult `json:"results"`
+}
+
+func readNightly(ctx context.Context, d Deps, now time.Time, cfg *settings.Nightly) ([]nightly.JobResult, error) {
+	if d.NightlyResults != nil {
+		return d.NightlyResults(ctx, now, cfg)
+	}
+	sch, err := nightly.NewSchedule(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return (&nightly.Timer{Schedule: sch, GitHub: testlab.NewClient()}).Results(ctx, now)
+}
+
+func nightlyFaults(rows []nightly.JobResult) []Fault {
+	var out []Fault
+	for _, r := range nightly.Faults(rows) {
+		key := fmt.Sprintf("nightly:%s %s:%s", r.Repo, r.Workflow, r.Result)
+		if r.RunID != 0 {
+			key = fmt.Sprintf("nightly-run:%d", r.RunID)
+		}
+		word := r.Result
+		if word == "no_runner" {
+			word = "had no runner"
+		}
+		text := fmt.Sprintf("Nightly %s %s %s", r.Repo, r.Workflow, word)
+		if r.Step != "" {
+			text += " at " + r.Step
+		}
+		if r.Error != "" {
+			text += ": " + r.Error
+		}
+		text += "."
+		out = append(out, Fault{Key: key, Kind: "nightly", Timer: "nightly", Text: text})
+	}
+	return out
 }
 
 func nightlyLastSuccess(home string, jobs []settings.Job) (time.Time, error) {
@@ -206,15 +247,20 @@ func nightlyLastSuccess(home string, jobs []settings.Job) (time.Time, error) {
 		if uerr := json.Unmarshal(raw, &st); uerr != nil {
 			return time.Time{}, fmt.Errorf("%s: %w", path, uerr)
 		}
-		all := len(jobs) > 0
-		for _, j := range jobs {
-			if st.Done[j.Repo+" "+j.Workflow] == "" {
-				all = false
-				break
+		// A job counts as finished only when its stored result passed or was
+		// skipped. A run that merely started is not a success.
+		if len(st.Results) > 0 {
+			all := len(jobs) > 0
+			for _, j := range jobs {
+				r := st.Results[j.Repo+" "+j.Workflow].Result
+				if r != "passed" && r != "skipped" {
+					all = false
+					break
+				}
 			}
-		}
-		if all {
-			return info.ModTime(), nil
+			if all {
+				return info.ModTime(), nil
+			}
 		}
 	}
 	// The state resets at the due hour and may already have dropped yesterday's
@@ -740,6 +786,16 @@ func Check(ctx context.Context, d Deps, now time.Time) (Report, error) {
 		t, f := nightlyTimer(now, home, cfg, cfgErr, launch)
 		r.Timers = append(r.Timers, t)
 		faults = append(faults, f...)
+		if cfgErr == nil && cfg != nil {
+			rows, readErr := readNightly(ctx, d, now, cfg)
+			r.NightlyJobs = rows
+			if readErr != nil {
+				r.NightlyRead = readErr.Error()
+				faults = append(faults, Fault{Key: "nightly:results:unread", Kind: "nightly", Timer: "nightly",
+					Text: "Nightly results could not be read: " + readErr.Error() + "."})
+			}
+			faults = append(faults, nightlyFaults(rows)...)
+		}
 	}
 	if s.Stores != nil {
 		cfg, cfgErr := settings.LoadStores()

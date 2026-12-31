@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kayis-rahman/ft-axi/internal/nightly"
 	"github.com/kayis-rahman/ft-axi/internal/settings"
 	"github.com/kayis-rahman/ft-axi/internal/settings/settingstest"
 )
@@ -345,4 +346,89 @@ func fault(r Report, key string) (Fault, bool) {
 		return Fault{}, false
 	}
 	return r.Faults[i], true
+}
+
+// Intent (nightly results): a failed nightly, with its step and first error,
+// is told once, the same way as any other health fault.
+func TestNightlyFailureIsToldOnce(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settingstest.Write(t, home, settings.Settings{Nightly: &settings.Nightly{
+		GitHubOwner: "example", TimeZone: "Europe/Dublin",
+		Jobs: []settings.Job{{Repo: "alpha", Workflow: "ci.yml"}},
+	}})
+	writeNightlyPassed(t, home)
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	statePath := filepath.Join(home, "health.json")
+	var notices []string
+	d := Deps{
+		Launchctl: launching(map[string]int{UpdateLabel: 0, NightlyLabel: 0}),
+		GitHubCheck: func(context.Context) GitHubResult {
+			return GitHubResult{State: "ok"}
+		},
+		Notify: func(msg string) error {
+			notices = append(notices, msg)
+			return nil
+		},
+		NightlyResults: func(context.Context, time.Time, *settings.Nightly) ([]nightly.JobResult, error) {
+			return []nightly.JobResult{{Repo: "alpha", Workflow: "ci.yml", Result: "failed", Step: "Run tests", Error: "TestFoo failed", RunID: 9}}, nil
+		},
+	}
+	r, added, _, err := Tick(context.Background(), d, statePath, now, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, ok := fault(r, "nightly-run:9")
+	if !ok || !strings.Contains(f.Text, "Run tests") || !strings.Contains(f.Text, "TestFoo failed") || strings.Contains(f.Text, "no runner") {
+		t.Fatalf("fault %+v ok %v", f, ok)
+	}
+	if len(added) != 1 || len(notices) != 1 || !strings.Contains(notices[0], "TestFoo failed") {
+		t.Fatalf("first tick added %+v notices %q", added, notices)
+	}
+	_, added, cleared, err := Tick(context.Background(), d, statePath, now.Add(5*time.Minute), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(added) != 0 || len(cleared) != 0 || len(notices) != 1 {
+		t.Fatalf("repeat tick was not silent: added %+v cleared %+v notices %q", added, cleared, notices)
+	}
+}
+
+// Intent (nightly results): a check no runner took is not told as a failed test.
+func TestNoRunnerFaultIsNotAFailedTest(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settingstest.Write(t, home, settings.Settings{Nightly: &settings.Nightly{
+		GitHubOwner: "example", TimeZone: "Europe/Dublin",
+		Jobs: []settings.Job{{Repo: "alpha", Workflow: "ci.yml"}},
+	}})
+	writeNightlyPassed(t, home)
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	d := Deps{
+		Launchctl:   launching(map[string]int{UpdateLabel: 0, NightlyLabel: 0}),
+		GitHubCheck: func(context.Context) GitHubResult { return GitHubResult{State: "ok"} },
+		NightlyResults: func(context.Context, time.Time, *settings.Nightly) ([]nightly.JobResult, error) {
+			return []nightly.JobResult{{Repo: "alpha", Workflow: "ci.yml", Result: "no_runner", Step: "test", Error: "no runner took it (ubuntu-latest)", RunID: 5}}, nil
+		},
+	}
+	r, err := Check(context.Background(), d, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, ok := fault(r, "nightly-run:5")
+	if !ok || !strings.Contains(f.Text, "had no runner") || strings.Contains(f.Text, "failed") {
+		t.Fatalf("fault %+v ok %v", f, ok)
+	}
+}
+
+func writeNightlyPassed(t *testing.T, home string) {
+	t.Helper()
+	dir := filepath.Join(home, "Library", "Application Support", "fm-nightly-timer")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte(`{"date":"2026-12-31","results":{"alpha ci.yml":{"workflow":"ci.yml","result":"passed"}}}`)
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }

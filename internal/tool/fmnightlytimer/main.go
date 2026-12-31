@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kayis-rahman/ft-axi/internal/axi"
@@ -32,7 +33,7 @@ var Spec = axi.Tool{
 	Old:         "fm-nightly-timer",
 	Description: "Start nightly GitHub workflows at 4:00 in the time zone the settings file names. It uses the gh sign-in already on this Mac.",
 	Commands: []*axi.Command{
-		{Name: "plan", Summary: "the jobs and when they are due"},
+		{Name: "plan", Summary: "the jobs, when they are due, and each run's result (read only)"},
 		{Name: "tick", Summary: "start the jobs that are due and have not run (used by the launch job)",
 			Flags: []axi.Flag{{Name: "dry-run", Def: false, Help: "say what would happen and start nothing; only spelled exactly --dry-run"}}},
 		{Name: "install", Summary: "load the launchd job that runs tick every five minutes"},
@@ -42,7 +43,8 @@ var Spec = axi.Tool{
 	Live: Live,
 }
 
-// Live is what this Mac holds about the timer. It asks GitHub nothing.
+// Live is what this Mac holds about the timer. It shows the results the last
+// tick stored. It asks GitHub nothing and starts nothing.
 func Live(d *toon.Doc) {
 	d.Object("nightly_timer", func() {
 		d.Field("installed", launchd.Installed(nightly.Label))
@@ -51,17 +53,18 @@ func Live(d *toon.Doc) {
 			d.Field("settings", err.Error())
 			return
 		}
-		done, err := 0, error(nil)
-		if dir, e := stateDir(); e != nil {
-			err = e
-		} else {
-			done, err = (&nightly.Timer{Schedule: schedule, Dir: dir}).Done(time.Now())
-		}
+		dir, err := stateDir()
 		if err != nil {
-			d.Field("done_today", "unreadable")
+			d.Field("tonight", "unreadable")
 			return
 		}
-		d.Field("done_today", fmt.Sprintf("%d of %d jobs", done, len(schedule.Jobs)))
+		results, err := (&nightly.Timer{Schedule: schedule, Dir: dir}).Saved(time.Now())
+		if err != nil {
+			d.Field("tonight", "unreadable")
+			return
+		}
+		d.Field("tonight", nightly.Summary(results))
+		nightly.WriteResults(d, results)
 	})
 }
 
@@ -87,7 +90,7 @@ func run(args []string, client *testlab.Client, out io.Writer) int {
 	}
 	switch call.Command.Name {
 	case "plan":
-		_, err = io.WriteString(out, timer.Plan())
+		_, err = io.WriteString(out, planText(client, timer))
 	case "tick":
 		// The flag parser also takes -dry-run and --dry-run=true. A near miss
 		// must not be read as either kind of tick.
@@ -128,6 +131,24 @@ func schedule() (nightly.Schedule, error) {
 		return nightly.Schedule{}, err
 	}
 	return nightly.NewSchedule(n)
+}
+
+// planText is the schedule plus tonight's results. The result read only
+// sends GET: it does not start, rerun or upload a workflow.
+func planText(client *testlab.Client, timer nightly.Schedule) string {
+	var b strings.Builder
+	b.WriteString(timer.Plan())
+	t := &nightly.Timer{Schedule: timer, GitHub: client}
+	results, err := t.Results(context.Background(), time.Now())
+	var d toon.Doc
+	if err != nil {
+		d.Field("results", "unread: "+err.Error())
+	} else {
+		d.Field("tonight", nightly.Summary(results))
+		nightly.WriteResults(&d, results)
+	}
+	b.WriteString(d.String())
+	return b.String()
 }
 
 func tick(out io.Writer, client *testlab.Client, timer nightly.Schedule, dryRun bool) error {
