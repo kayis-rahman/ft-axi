@@ -32,7 +32,7 @@ var Spec = axi.Tool{
 			Examples: []string{"{} delete fuzzy-space"}},
 	},
 	Notes: `The settings file's "codespace" section names the repository and the day its $0 budget was checked
-(docs/codespace.md). It reaches GitHub through gh-axi, whose sign-in needs the "codespace" scope.
+(docs/codespace.md). It reaches GitHub through gh-axi, whose sign-in needs the "codespace" and "user" scopes.
 GitHub reports only the checked-out branch: before delete, push other branches, stashes and worktrees.
 `,
 }

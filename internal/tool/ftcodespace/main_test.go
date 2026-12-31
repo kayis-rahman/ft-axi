@@ -45,6 +45,8 @@ const clean = `{"ref":"main","ahead":0,"behind":3,"has_unpushed_changes":false,"
 type github struct {
 	answers map[string][]string
 	changes []string
+	// fail is an error line gh-axi would print for that request, instead of an answer.
+	fail map[string]string
 }
 
 func (g *github) run(_ context.Context, name string, args ...string) ([]byte, error) {
@@ -52,6 +54,9 @@ func (g *github) run(_ context.Context, name string, args ...string) ([]byte, er
 		return nil, fmt.Errorf("unexpected %s %v", name, args)
 	}
 	method, path := args[1], args[2]
+	if msg, ok := g.fail[method+" "+path]; ok {
+		return []byte("error: " + msg + "\n"), errors.New("exit status 1")
+	}
 	wanted := slices.Index(args, "--jq")
 	if method != "GET" {
 		fields := args[3:]
@@ -232,4 +237,31 @@ func TestARefusedSignInNamesTheScope(t *testing.T) {
 	g := account()
 	delete(g.answers, list)
 	says(t, run(t, g, nil, 1, "status"), "Insufficient permissions", "codespace scope")
+}
+
+// Intent: a billing usage summary that answers HTTP 404 is how a sign-in
+// without the user scope shows up. Name that scope, and the command that adds
+// it. Another failure, or a 404 from another request, must not blame it.
+func TestABillingSummary404NamesTheUserScope(t *testing.T) {
+	const fix = "gh auth refresh -h github.com -s user"
+	g := account()
+	g.fail = map[string]string{spent: "gh: Not Found (HTTP 404)"}
+	says(t, run(t, g, nil, 1), "HTTP 404", "user scope", fix)
+	says(t, run(t, g, nil, 1, "create"), "nothing was created", "user scope", fix)
+
+	g = account()
+	g.fail = map[string]string{spent: "gh: HTTP 502"}
+	out := run(t, g, nil, 1)
+	says(t, out, "HTTP 502")
+	if strings.Contains(out, "user scope") {
+		t.Errorf("blamed the user scope for a 502:\n%s", out)
+	}
+
+	g = account()
+	g.fail = map[string]string{list: "gh: Not Found (HTTP 404)"}
+	out = run(t, g, nil, 1)
+	says(t, out, "HTTP 404")
+	if strings.Contains(out, "user scope") {
+		t.Errorf("blamed the user scope for a list 404:\n%s", out)
+	}
 }

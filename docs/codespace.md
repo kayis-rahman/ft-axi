@@ -12,7 +12,7 @@ ft-axi codespace delete <name>
 
 ## Set up
 
-1. Sign in: the GitHub command line needs the `codespace` scope. The account's owner runs `gh auth refresh -h github.com -s codespace`. `gh-axi` must be on `PATH`; the tool reaches GitHub only through it.
+1. Sign in: the GitHub command line needs the `codespace` and `user` scopes. The account's owner runs `gh auth refresh -h github.com -s codespace,user`. `gh-axi` must be on `PATH`; the tool reaches GitHub only through it. `user` is what lets the billing usage summary be read. Without it GitHub answers HTTP 404, and the tool names that scope.
 2. On the account's billing budgets page, check there is a $0 budget for Codespaces that stops usage at the limit. Without one, GitHub may bill use beyond the free allowance.
 3. Add to the [settings file](settings.md):
 
