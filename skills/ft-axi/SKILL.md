@@ -1,6 +1,6 @@
 ---
 name: ft-axi
-description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, a daily record backup, cache trimming, reports, app release numbers, CI checks, a private-name check before a push, a GitHub codespace and Claude cloud sessions. Cache trimming also runs on Linux. Use it for any of those on a Mac."
+description: "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, a health check of the timers, a daily record backup, cache trimming, reports, app release numbers, CI checks, a private-name check before a push, a GitHub codespace and Claude cloud sessions. Cache trimming also runs on Linux. Use it for any of those on a Mac."
 ---
 
 # ft-axi
@@ -101,6 +101,16 @@ Print token figures and a project's review summary. It reads only, and prints no
 
 - `ft-axi stats tokens [flags]`: spend by task and model, the first mate's cost by wake kind, pictures read and reports per task
 - `ft-axi stats review [flags]`: a project's merged work, waits, rework and spend
+
+## health
+
+Read-only health check of the fleet tools on this Mac: whether each configured timer's launch agent is loaded, its last exit and its last success against its schedule, a refused GitHub sign-in, an ended Apple web session as the stores timer saved it, ft-axi crash reports since the last install, and unread low-space notices. Its timer posts one Mac notification per change and says when a fault clears.
+
+- `ft-axi health check`: print the health list, changing nothing; exits 1 when it finds a fault
+- `ft-axi health tick [flags]`: check and post one Mac notification per change (used by the launch job)
+- `ft-axi health install`: load the launchd job that runs tick every five minutes
+- `ft-axi health uninstall`: remove the launchd job
+- `ft-axi health plist`: print the launchd job
 
 ## timer backup
 

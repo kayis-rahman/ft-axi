@@ -39,3 +39,7 @@ bin/fm-outside stores [--json]
 - Google Play, itch.io and TapTap only as public or not public, with no sign-in or Play key.
 
 `ft-axi outside stores --save` reads the same things right away, for a Refresh button ([Stores timer](stores-timer.md)).
+
+## Daily check and health
+
+The existing daily outside-wait check is also the daily health check: it runs `ft-axi health check` and brings the same list on a card when something needs the owner. [Health check](health.md) describes what is listed. No second daily automation is added.

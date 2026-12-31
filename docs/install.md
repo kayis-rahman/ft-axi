@@ -16,7 +16,7 @@ You need macOS, Git and Go 1.24 or later. On Linux only `ft-axi cache` is suppor
 3. Run `ft-axi --help` to list the areas, then `ft-axi <area> --help` for one area's actions.
 4. For the areas that need them, write [your settings](settings.md). [The README](../README.md#what-each-area-needs) lists the other programs each area uses.
 
-Nothing runs in the background until you run an `install` action of a timer or of `cache`.
+Nothing runs in the background until you run an `install` action of a timer or of `cache`. The health check's timer is loaded once per Mac with `ft-axi health install` ([Health check](health.md)).
 
 **Update:** `git pull`, then install again the same way.
 
