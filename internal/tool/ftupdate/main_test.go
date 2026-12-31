@@ -7,16 +7,21 @@ package ftupdate
 // timer still starts it.
 //
 // `security`, `codesign` and `launchctl` are the stand-ins of internal/standin
-// under a scratch HOME, so no keychain or agent is touched. `git`, `go` and
-// `plutil` are real: "merged main" is a repository in a scratch folder.
+// under a scratch HOME, so no keychain or agent is touched, and GitHub's public
+// API is a local server answering with testdata. `git`, `go` and `plutil` are
+// real: "merged main" is a repository in a scratch folder.
 
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +47,13 @@ import (
 var version = "%s"
 
 func main() {
+	// Stands in for a build that cannot start.
+	if version == "broken" {
+		os.Exit(1)
+	}
+	if len(os.Args) > 1 {
+		os.Stdout.WriteString(version + "\n")
+	}
 	if f := os.Getenv("STANDIN"); f != "" && len(os.Args) > 1 {
 		os.WriteFile(f+"/ran", []byte(version+" "+strings.Join(os.Args[1:], " ")), 0o600)
 	}
@@ -54,6 +66,7 @@ type mac struct {
 	processes                            processes
 	notices                              []string
 	clock                                time.Time
+	github                               *github
 }
 
 func run1(t *testing.T, dir, name string, args ...string) string {
@@ -139,8 +152,13 @@ func scratch(t *testing.T) *mac {
 	write(t, filepath.Join(m.state, "certificate"), "")
 	write(t, filepath.Join(m.state, "installed"), standin.SignedRequirement(standin.Hash))
 
-	oldNow, oldRead, oldNotify, oldSource, oldStart := now, read, notify, sourceURL, startHelper
-	t.Cleanup(func() { now, read, notify, sourceURL, startHelper = oldNow, oldRead, oldNotify, oldSource, oldStart })
+	m.github = standInGitHub(t)
+	oldNow, oldRead, oldNotify, oldSource, oldStart, oldAPI, oldLimit := now, read, notify, sourceURL, startHelper, apiURL, startLimit
+	t.Cleanup(func() {
+		now, read, notify, sourceURL, startHelper, apiURL, startLimit = oldNow, oldRead, oldNotify, oldSource, oldStart, oldAPI, oldLimit
+	})
+	apiURL = func(string) (string, error) { return m.github.URL, nil }
+	startLimit = time.Second
 	now = func() time.Time { return m.clock }
 	read = func(context.Context) (processes, error) { return m.processes, nil }
 	notify = func(text string) error { m.notices = append(m.notices, text); return nil }
@@ -565,5 +583,325 @@ func TestInstallLoadsTheJobFromAKeptSignedCheckout(t *testing.T) {
 				t.Errorf("loaded: %q", calls)
 			}
 		})
+	}
+}
+
+// github answers as the public API does. A commit's check passed unless checks
+// says otherwise.
+type github struct {
+	*httptest.Server
+	t *testing.T
+	// By commit: a testdata check-runs file without its "runs-", "pending" or
+	// "none".
+	checks map[string]string
+	// The pull request that merged a commit, and its head.
+	pulls  map[string]string
+	job    string // the testdata job file a failed run's job is read from
+	refuse int    // answer everything with this status
+	header http.Header
+	asked  []string
+	signed bool // a request carried a sign-in
+}
+
+func standInGitHub(t *testing.T) *github {
+	g := &github{t: t, checks: map[string]string{}, pulls: map[string]string{}, job: "job-ran.json", header: http.Header{}}
+	g.Server = httptest.NewServer(http.HandlerFunc(g.answer))
+	t.Cleanup(g.Close)
+	return g
+}
+
+func (g *github) file(name string, replace ...string) []byte {
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		g.t.Error(err)
+	}
+	return []byte(strings.NewReplacer(replace...).Replace(string(data)))
+}
+
+func (g *github) answer(w http.ResponseWriter, r *http.Request) {
+	g.asked = append(g.asked, r.URL.Path)
+	g.signed = g.signed || r.Header.Get("Authorization") != ""
+	for key, values := range g.header {
+		w.Header()[key] = values
+	}
+	if g.refuse != 0 {
+		w.WriteHeader(g.refuse)
+		return
+	}
+	commit, what, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/commits/"), "/")
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/actions/jobs/"):
+		w.Write(g.file(g.job))
+	case what == "check-runs":
+		state, ok := g.checks[commit]
+		switch {
+		case !ok:
+			w.Write(g.file("runs-failure.json", `"conclusion": "failure"`, `"conclusion": "success"`))
+		case state == "none":
+			fmt.Fprint(w, `{"total_count": 0, "check_runs": []}`)
+		case state == "pending":
+			w.Write(g.file("runs-failure.json", `"status": "completed"`, `"status": "in_progress"`, `"conclusion": "failure"`, `"conclusion": null`))
+		default:
+			w.Write(g.file("runs-" + state + ".json"))
+		}
+	case what == "pulls" && g.pulls[commit] != "":
+		w.Write(g.file("pulls.json", "MERGE_SHA", commit, "HEAD_SHA", g.pulls[commit]))
+	case what == "pulls":
+		fmt.Fprint(w, "[]")
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+// pull makes head, a commit beside main, the head of the pull request that
+// merged commit: its files are main's when same.
+func (m *mac) pull(commitSHA string, same bool) (head string) {
+	m.t.Helper()
+	tree := commitSHA + "^{tree}"
+	if !same {
+		tree = commitSHA + "~1^{tree}"
+	}
+	head = run1(m.t, m.merged, "git", "commit-tree", tree, "-p", commitSHA+"~1", "-m", "head")
+	run1(m.t, m.merged, "git", "update-ref", "refs/pull/61/head", head)
+	m.github.pulls[commitSHA] = head
+	return head
+}
+
+// The ask: install a commit of main only when its required check passed, or,
+// where it never ran there, when the pull request's passed on the same files.
+func TestTickInstallsOnlyACheckedCommit(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(m *mac, merged string)
+		want string // "" when it installs
+		told int
+	}{
+		{"passed", func(*mac, string) {}, "", 0},
+		{"failed", func(m *mac, merged string) { m.github.checks[merged] = "failure" }, "holding: the test check of ", 1},
+		{"not finished", func(m *mac, merged string) { m.github.checks[merged] = "pending" }, "has not finished", 0},
+		{"not listed", func(m *mac, merged string) { m.github.checks[merged] = "none" }, "is not listed yet", 0},
+		{"cancelled, same files", func(m *mac, merged string) {
+			m.github.checks[merged] = "cancelled"
+			m.pull(merged, true)
+		}, "", 0},
+		{"no runner, same files", func(m *mac, merged string) {
+			m.github.checks[merged] = "failure"
+			m.github.job = "job-unrun.json"
+			m.pull(merged, true)
+		}, "", 0},
+		{"cancelled, other files", func(m *mac, merged string) {
+			m.github.checks[merged] = "cancelled"
+			m.pull(merged, false)
+		}, "checked on other files", 1},
+		{"cancelled, the pull request's failed", func(m *mac, merged string) {
+			m.github.checks[merged] = "cancelled"
+			m.github.checks[m.pull(merged, true)] = "failure"
+		}, "did not pass", 1},
+		{"cancelled, no pull request", func(m *mac, merged string) { m.github.checks[merged] = "cancelled" }, "no merged pull request", 1},
+		{"no answer", func(m *mac, _ string) { m.github.Close() }, "cannot be read", 0},
+		{"sign-in wanted", func(m *mac, _ string) { m.github.refuse = http.StatusUnauthorized }, "401 Unauthorized", 0},
+		{"server error", func(m *mac, _ string) { m.github.refuse = http.StatusBadGateway }, "502 Bad Gateway", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := scratch(t)
+			merged := commit(t, m.merged, "two")
+			c.set(m, merged)
+			before := m.revision()
+			out, code := m.tick()
+			m.clock = m.clock.Add(2 * time.Hour)
+			m.tick()
+			if code != 0 || len(m.notices) != c.told {
+				t.Errorf("exit %d, notices %q: %s", code, m.notices, out)
+			}
+			if c.want == "" {
+				if m.revision() != merged {
+					t.Errorf("not installed: %s", out)
+				}
+			} else if !strings.Contains(out, c.want) || m.revision() != before || m.head() != before {
+				t.Errorf("want %q, installed %s: %s", c.want, m.revision(), out)
+			}
+			if m.github.signed {
+				t.Error("a request carried a sign-in")
+			}
+		})
+	}
+}
+
+// An unreadable answer must not stop updates for good with only a log line.
+func TestAnUnreadableCheckIsToldAfterADay(t *testing.T) {
+	m := scratch(t)
+	commit(t, m.merged, "two")
+	m.github.refuse = http.StatusForbidden
+	m.tick()
+	m.clock = m.clock.Add(25 * time.Hour)
+	m.tick()
+	m.tick()
+	if len(m.notices) != 1 || !strings.Contains(m.notices[0], "waited a day to install: its check cannot be read") {
+		t.Errorf("notices: %q", m.notices)
+	}
+}
+
+// GitHub allows 60 reads an hour without a sign-in.
+func TestTickStaysWithinTheRateLimit(t *testing.T) {
+	t.Run("a passed check is read once", func(t *testing.T) {
+		m := scratch(t)
+		commit(t, m.merged, "two")
+		m.processes = processes{programs: []process{{8, m.installed()}}}
+		m.tick()
+		m.tick()
+		if len(m.github.asked) != 1 {
+			t.Errorf("asked %q", m.github.asked)
+		}
+	})
+	t.Run("a held commit is read hourly", func(t *testing.T) {
+		m := scratch(t)
+		merged := commit(t, m.merged, "two")
+		m.github.checks[merged] = "failure"
+		for range 6 {
+			m.tick()
+			m.clock = m.clock.Add(10 * time.Minute)
+		}
+		asked := len(m.github.asked)
+		// A rerun that passes is seen at the next hourly read.
+		delete(m.github.checks, merged)
+		if m.tick(); asked != 2 || m.revision() != merged {
+			t.Errorf("asked %d times in an hour, installed %s", asked, m.revision())
+		}
+	})
+	t.Run("a used up limit is left until it resets", func(t *testing.T) {
+		m := scratch(t)
+		merged := commit(t, m.merged, "two")
+		m.github.refuse = http.StatusForbidden
+		m.github.header.Set("X-RateLimit-Remaining", "0")
+		m.github.header.Set("X-RateLimit-Reset", strconv.FormatInt(m.clock.Add(30*time.Minute).Unix(), 10))
+		m.tick()
+		m.github.refuse = 0
+		m.clock = m.clock.Add(29 * time.Minute)
+		m.tick()
+		if len(m.github.asked) != 1 {
+			t.Errorf("asked before the reset: %q", m.github.asked)
+		}
+		m.clock = m.clock.Add(2 * time.Minute)
+		if m.tick(); m.revision() != merged {
+			t.Errorf("after the reset: installed %s", m.revision())
+		}
+	})
+}
+
+// The ask: after an install, check that the build starts, and switch back,
+// notify and never try that commit again when it does not.
+func TestABuildThatDoesNotStartIsSwitchedBack(t *testing.T) {
+	for _, c := range []struct {
+		name, version string
+		set           func(m *mac)
+		why           string
+	}{
+		{"the program", "broken", func(*mac) {}, "`--version` failed"},
+		{"a timer", "two", func(m *mac) { write(m.t, filepath.Join(m.state, "exit-com.fleet-tools.cache-trim"), "78: EX_CONFIG") }, "last exit code = 78"},
+		{"an agent that will not load", "two", func(m *mac) { write(m.t, filepath.Join(m.state, "refused-com.fleet-tools.cache-trim"), "") }, "did not load again"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := scratch(t)
+			m.agent("com.fleet-tools.cache-trim", "cache", "trim")
+			merged := commit(t, m.merged, c.version)
+			c.set(m)
+			before := m.revision()
+			out, code := m.tick()
+			if code != 1 || m.revision() != before || !strings.Contains(out, "switched back") {
+				t.Fatalf("exit %d, installed %s: %s", code, m.revision(), out)
+			}
+			if len(m.notices) != 1 || !strings.Contains(m.notices[0], merged[:7]+" did not start and was switched back") || !strings.Contains(m.notices[0], c.why) {
+				t.Errorf("notices: %q", m.notices)
+			}
+			signed := len(m.ran("codesign --force"))
+			m.clock = m.clock.Add(48 * time.Hour)
+			m.tick()
+			if len(m.ran("codesign --force")) != signed || len(m.notices) != 1 {
+				t.Errorf("tried the same commit again: %q", m.notices)
+			}
+			// A newer commit is tried.
+			if err := os.RemoveAll(filepath.Join(m.state, "exit-com.fleet-tools.cache-trim")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.RemoveAll(filepath.Join(m.state, "refused-com.fleet-tools.cache-trim")); err != nil {
+				t.Fatal(err)
+			}
+			fixed := commit(t, m.merged, "three")
+			if out, code := m.tick(); code != 0 || m.revision() != fixed {
+				t.Errorf("a fixed main: exit %d: %s", code, out)
+			}
+		})
+	}
+}
+
+// A run killed between the install and its check must not leave a build that
+// was never seen to start.
+func TestAnInstallCutShortIsCheckedByTheNextTick(t *testing.T) {
+	m := scratch(t)
+	m.agent("com.fleet-tools.cache-trim", "cache", "trim")
+	commit(t, m.merged, "two")
+	m.tick()
+	installed := m.revision()
+	s, err := loadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Unchecked = installed
+	if err := s.save(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(m.state, "exit-com.fleet-tools.cache-trim"), "2")
+	if out, code := m.tick(); code != 1 || m.revision() == installed {
+		t.Errorf("exit %d, still %s: %s", code, m.revision(), out)
+	}
+}
+
+// The update job is loaded only after its tick, so its helper checks it.
+func TestAnUpdateJobTheNewBuildCannotRunIsSwitchedBack(t *testing.T) {
+	m := scratch(t)
+	file := m.agent(label, "timer", "update", "tick")
+	before := m.revision()
+	commit(t, m.merged, "two")
+	m.tick()
+	if m.revision() == before {
+		t.Fatal("not installed")
+	}
+	write(t, filepath.Join(m.state, "exit-"+label), "78: EX_CONFIG")
+	m.notices = nil
+	var out bytes.Buffer
+	code := run(context.Background(), []string{"reload", label, file}, names, &out)
+	if code != 1 || m.revision() != before || len(m.notices) != 1 || !strings.Contains(m.notices[0], "switched back") {
+		t.Errorf("exit %d, installed %s, notices %q: %s", code, m.revision(), m.notices, out.String())
+	}
+}
+
+// Settings the running build cannot read are the owner's to mend, not a reason
+// to reject a newer build.
+func TestUnreadableSettingsHoldTheInstall(t *testing.T) {
+	m := scratch(t)
+	commit(t, m.merged, "two")
+	write(t, filepath.Join(m.home, ".config", "ft-axi", "settings.json"), `{"nonsense": 1}`)
+	before := m.revision()
+	out, code := m.tick()
+	if code != 0 || m.revision() != before || !strings.Contains(out, "the settings cannot be read") || len(m.notices) != 1 {
+		t.Errorf("exit %d, notices %q: %s", code, m.notices, out)
+	}
+}
+
+// What the smoke check runs in the new build.
+func TestSmokeReadsTheSettings(t *testing.T) {
+	for _, c := range []struct {
+		content string
+		code    int
+	}{{"", 0}, {`{"guard": {}}`, 0}, {`{"nonsense": 1}`, 1}} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		if c.content != "" {
+			write(t, filepath.Join(home, ".config", "ft-axi", "settings.json"), c.content)
+		}
+		var out bytes.Buffer
+		if code := run(context.Background(), []string{"smoke"}, names, &out); code != c.code {
+			t.Errorf("%q: exit %d: %s", c.content, code, out.String())
+		}
 	}
 }

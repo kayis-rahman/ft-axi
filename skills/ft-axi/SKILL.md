@@ -229,9 +229,9 @@ Make macOS ask to let the installed ft-axi use the work drive.
 
 ## timer update
 
-Install newly merged ft-axi by itself: every ten minutes, when this computer is idle, bring a kept checkout up to the project's main and run the signed `ft-axi install` there.
+Install newly merged ft-axi by itself: every ten minutes, when this computer is idle and main's test check passed, bring a kept checkout up to it and run the signed `ft-axi install` there. A build that does not start is switched back.
 
 - `ft-axi timer update plan`: show the checkout the timer installs from and what it last did
-- `ft-axi timer update tick [flags]`: install main if it is newer than the installed build and the Mac is idle (used by the launch job)
+- `ft-axi timer update tick [flags]`: install main if it is newer than the installed build, its test check passed and the Mac is idle (used by the launch job)
 - `ft-axi timer update install`: run inside the kept checkout: load the launch job that runs tick every ten minutes. The installed ft-axi must already be signed
 - `ft-axi timer update uninstall`: remove the launch job

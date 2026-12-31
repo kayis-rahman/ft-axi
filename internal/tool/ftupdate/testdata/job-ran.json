@@ -1,0 +1,51 @@
+{
+  "id": 163424894702,
+  "conclusion": "failure",
+  "runner_id": 1000007462,
+  "steps": [
+    {
+      "name": "Set up job",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/checkout@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-go@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --redact --no-banner --ignore-gitleaks-allow --log-opts=\"-m HEAD\" .",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run test -z \"$(gofmt -l .)\"",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run go vet ./...",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run go test ./...",
+      "conclusion": "failure"
+    },
+    {
+      "name": "Run GOOS=linux go build ./cmd/ft-axi",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Post Run actions/setup-go@v5",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Post Run actions/checkout@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "conclusion": "success"
+    }
+  ]
+}

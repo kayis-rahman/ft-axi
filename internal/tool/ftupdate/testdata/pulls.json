@@ -1,0 +1,14 @@
+[
+  {
+    "number": 61,
+    "state": "closed",
+    "merged_at": "2026-12-31T00:29:13Z",
+    "merge_commit_sha": "MERGE_SHA",
+    "head": {
+      "sha": "HEAD_SHA"
+    },
+    "base": {
+      "ref": "main"
+    }
+  }
+]

@@ -82,6 +82,53 @@ func plistValue(ctx context.Context, file, key string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// Words is the command line the agent in file starts.
+func Words(ctx context.Context, file string) ([]string, error) {
+	out, err := exec.CommandContext(ctx, "/usr/bin/plutil", "-extract", "ProgramArguments", "json", "-o", "-", file).Output()
+	if err != nil {
+		return nil, fmt.Errorf("plutil %s: %w", file, err)
+	}
+	var words []string
+	if err := json.Unmarshal(out, &words); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	if len(words) == 0 {
+		return nil, fmt.Errorf("%s names no program", file)
+	}
+	return words, nil
+}
+
+// What `launchctl print` shows for an agent that launchd could not start (78 is
+// EX_CONFIG), that was killed, or whose command line was refused (2). Another
+// exit status is the run's own answer.
+var (
+	refusedLine = regexp.MustCompile(`(?m)^\t(job state = spawn failed|last exit code = (2|78)\b.*|last terminating signal = .*)$`)
+	exitedLine  = regexp.MustCompile(`(?m)^\tlast exit code = \d`)
+)
+
+// Started watches a newly loaded agent until it has a run under way or one
+// that ended, and returns an error when launchd shows it could not start. An
+// agent that has not run within limit passes: nothing shows it cannot.
+func Started(ctx context.Context, label string, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
+	for {
+		listing, loaded := state(ctx, label)
+		switch {
+		case !loaded:
+			return fmt.Errorf("%s is not loaded", label)
+		case refusedLine.MatchString(listing):
+			return fmt.Errorf("%s did not start: %s", label, strings.TrimSpace(refusedLine.FindString(listing)))
+		case runningLine.MatchString(listing) || exitedLine.MatchString(listing) || !time.Now().Before(deadline):
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
 // Loaded returns this user's loaded agents that start program, whether by its
 // own path or by a link to it, such as an old tool name.
 func Loaded(ctx context.Context, program string) ([]Job, error) {

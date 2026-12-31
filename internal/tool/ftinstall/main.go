@@ -231,6 +231,56 @@ func Install(ctx context.Context, source string, names []string, out io.Writer) 
 	return install(ctx, false, source, names, out)
 }
 
+// previous is the program the last install replaced, beside it.
+func previous(dest string) string {
+	return filepath.Join(filepath.Dir(dest), "."+invocation.Program+".previous")
+}
+
+// keepPrevious links the installed program aside before it is replaced. A link
+// keeps the signed file itself, which the rename over dest leaves whole.
+func keepPrevious(dest string) error {
+	if _, err := os.Stat(dest); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := os.Remove(previous(dest)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.Link(dest, previous(dest))
+}
+
+// SwitchBack puts the program the last install replaced back in place, links
+// the names to it and loads the agents again, for the update timer. source is
+// the checkout that install built. The caller holds reload.Lock.
+func SwitchBack(ctx context.Context, source string, names []string, out io.Writer) error {
+	dest, err := Path()
+	if err != nil {
+		return err
+	}
+	staged := dest + ".back"
+	if err := os.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.Link(previous(dest), staged); err != nil {
+		return fmt.Errorf("no earlier build to switch back to: %w", err)
+	}
+	if err := markAgents(ctx, dest); err != nil {
+		return err
+	}
+	if err := os.Rename(staged, dest); err != nil {
+		return err
+	}
+	say(out, "switched_back", axi.Tilde(dest))
+	if err := oldnames.Link(filepath.Dir(dest), invocation.Program, names); err != nil {
+		return err
+	}
+	if err := oldnames.Link(filepath.Join(source, "bin"), dest, names); err != nil {
+		return err
+	}
+	return reloadAgents(ctx, dest, out)
+}
+
 // Signed reports whether program carries an identity that stays the same from
 // one build to the next.
 func Signed(ctx context.Context, program string) (bool, error) {
@@ -297,6 +347,9 @@ func install(ctx context.Context, unsigned bool, source string, names []string, 
 	// Read before the rename, and written down, so an install cut short still
 	// has them loaded again.
 	if err := markAgents(ctx, dest); err != nil {
+		return err
+	}
+	if err := keepPrevious(dest); err != nil {
 		return err
 	}
 	// A program overwritten in place is killed at launch by code signing.

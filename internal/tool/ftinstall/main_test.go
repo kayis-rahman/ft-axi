@@ -193,9 +193,31 @@ func TestInstallSignsMovesAndLinks(t *testing.T) {
 	m.leftNothingStaged(t)
 }
 
+// The ask of the update timer's way back: the program an install replaces is
+// kept, and can be put back.
+func TestAnInstallKeepsTheProgramItReplaced(t *testing.T) {
+	m := scratch(t)
+	write(t, filepath.Join(m.state, "key"), "")
+	write(t, filepath.Join(m.state, "certificate"), "")
+	write(t, m.installed(), "the earlier build")
+	write(t, filepath.Join(m.state, "installed"), standin.SignedRequirement(hash))
+	if out, code := ftInstall(); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var out bytes.Buffer
+	if err := SwitchBack(context.Background(), m.source, []string{"fm-sim"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{m.installed(), filepath.Join(filepath.Dir(m.installed()), "fm-sim")} {
+		if got, err := os.ReadFile(name); err != nil || string(got) != "the earlier build" {
+			t.Errorf("%s holds %q, %v", name, got, err)
+		}
+	}
+}
+
 func (m mac) leftNothingStaged(t *testing.T) {
 	t.Helper()
-	if staged, err := filepath.Glob(filepath.Join(filepath.Dir(m.installed()), ".*")); err != nil || len(staged) != 0 {
+	if staged, err := filepath.Glob(filepath.Join(filepath.Dir(m.installed()), ".ft-axi.new-*")); err != nil || len(staged) != 0 {
 		t.Errorf("left %q, %v", staged, err)
 	}
 }

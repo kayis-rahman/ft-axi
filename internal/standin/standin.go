@@ -153,7 +153,12 @@ func run(name string, args []string) int {
 		if has("running-" + label) {
 			now = "running"
 		}
-		fmt.Printf("%s = {\n\tstate = %s\n\tendpoints = {\n\t\tstate = active\n\t}\n}\n", args[1], now)
+		// The last run's end, which "exit-<label>" gives.
+		last := "0"
+		if code, err := os.ReadFile(filepath.Join(state, "exit-"+label)); err == nil {
+			last = string(code)
+		}
+		fmt.Printf("%s = {\n\tstate = %s\n\truns = 1\n\tlast exit code = %s\n\tendpoints = {\n\t\tstate = active\n\t}\n}\n", args[1], now, last)
 	case name == "launchctl" && args[0] == "bootout":
 		os.Remove(filepath.Join(state, "loaded-"+filepath.Base(args[1])))
 	case name == "launchctl" && args[0] == "bootstrap":
