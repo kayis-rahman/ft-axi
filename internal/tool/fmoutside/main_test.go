@@ -73,6 +73,17 @@ func TestMain(m *testing.M) {
 			os.Stdout.Write(msg)
 			os.Exit(1)
 		}
+		if path, file := os.Args[2], ""; strings.HasPrefix(path, "users/") {
+			if file = "gh-axi-public.stdout"; strings.Contains(path, "/settings/billing/usage?") {
+				file = "gh-axi-usage.stdout"
+			}
+			said, err := os.ReadFile(filepath.Join(dir, file))
+			if err != nil {
+				panic(err)
+			}
+			os.Stdout.Write(said)
+			os.Exit(0)
+		}
 		if strings.Contains(os.Args[2], "/actions/workflows?") {
 			list, err := os.ReadFile(filepath.Join(dir, "gh-axi-workflows.stdout"))
 			if err != nil {
@@ -150,6 +161,13 @@ func captured(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+func (f fixture) remove(name string) {
+	f.t.Helper()
+	if err := os.Remove(filepath.Join(f.dir, name)); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 // edit changes one value of a captured reading.

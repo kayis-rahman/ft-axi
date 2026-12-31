@@ -1,8 +1,9 @@
 // Package outside reads things you wait on from others (App Store
 // reviews, GitHub workflow runs) and reports what differs from the
-// last reading, and reads each app's status on each store and what was said
-// about it. It runs only reading commands of asc and gh-axi and gets public store
-// pages, so it can never send or submit anything.
+// last reading, warns as the month's GitHub allowances run out, and reads each
+// app's status on each store and what was said about it. It runs only reading
+// commands of asc and gh-axi and gets public store pages, so it can never send
+// or submit anything.
 package outside
 
 import (
@@ -55,12 +56,23 @@ type Wait struct {
 	// Repo (owner/name) and Workflow (ID, file or name) are for gh-schedule.
 	Repo     string `json:"repo,omitempty"`
 	Workflow string `json:"workflow,omitempty"`
+
+	// Owner, Minutes and StorageGB are for gh-usage: the account, and its
+	// plan's included Actions minutes a month and storage in GB.
+	Owner     string  `json:"owner,omitempty"`
+	Minutes   int     `json:"minutes,omitempty"`
+	StorageGB float64 `json:"storage_gb,omitempty"`
 }
 
 // key identifies what is read, not what it is called, so renaming an entry
 // does not announce it again.
 func (w Wait) key() string {
-	return strings.Join([]string{w.Kind, w.App, w.Version, w.Repo, w.Workflow}, "|")
+	key := strings.Join([]string{w.Kind, w.App, w.Version, w.Repo, w.Workflow}, "|")
+	// Only where set, so the keys in an existing state file still match.
+	if w.Owner != "" {
+		key += "|" + w.Owner
+	}
+	return key
 }
 
 // ReadList reads and validates the list of waits.
@@ -83,6 +95,7 @@ func ReadList(path string) ([]Wait, error) {
 	}
 	seen := map[string]bool{}
 	for i, w := range list.Waits {
+		usage := w.Owner != "" || w.Minutes != 0 || w.StorageGB != 0
 		switch {
 		case w.Name == "":
 			err = errors.New("needs a name")
@@ -90,7 +103,11 @@ func ReadList(path string) ([]Wait, error) {
 			err = errors.New("asc-review takes app and an optional version")
 		case w.Kind == kindSchedule && (w.Repo == "" || w.Workflow == "" || w.App != "" || w.Version != ""):
 			err = errors.New("gh-schedule takes repo and workflow")
-		case w.Kind != kindReview && w.Kind != kindSchedule:
+		case w.Kind == kindUsage && (w.Owner == "" || w.Minutes <= 0 || w.StorageGB <= 0 || w.App != "" || w.Version != "" || w.Repo != "" || w.Workflow != ""):
+			err = errors.New("gh-usage takes owner, minutes and storage_gb, both above 0")
+		case w.Kind != kindUsage && usage:
+			err = errors.New("only gh-usage takes owner, minutes and storage_gb")
+		case w.Kind != kindReview && w.Kind != kindSchedule && w.Kind != kindUsage:
 			err = fmt.Errorf("unknown kind %q", w.Kind)
 		case seen[w.key()]:
 			err = errors.New("reads the same thing as an earlier entry")
@@ -111,6 +128,11 @@ type reading struct {
 	// AllEvents is unset in a reading saved when only scheduled runs were
 	// read: the other events' older failures are then history, not news.
 	AllEvents bool `json:"all_events,omitempty"`
+	// Month and Warned are a gh-usage wait's: the highest percentage said of
+	// each allowance in that month.
+	Month      string         `json:"month,omitempty"`
+	Warned     map[string]int `json:"warned,omitempty"`
+	allowances []allowance
 }
 
 type failure struct {
@@ -146,6 +168,12 @@ func Check(ctx context.Context, waits []Wait, statePath string, tell func(Report
 			if known {
 				after[w.key()] = old
 			}
+			continue
+		}
+		if w.Kind == kindUsage {
+			keep, changes := warn(w.Name, old, now)
+			after[w.key()] = keep
+			report.Changes = append(report.Changes, changes...)
 			continue
 		}
 		after[w.key()] = now
@@ -204,8 +232,11 @@ func save(path string, v any) error {
 }
 
 func read(ctx context.Context, w Wait) (reading, error) {
-	if w.Kind == kindReview {
+	switch w.Kind {
+	case kindReview:
 		return readReview(ctx, w)
+	case kindUsage:
+		return readUsage(ctx, w)
 	}
 	return readSchedule(ctx, w)
 }
