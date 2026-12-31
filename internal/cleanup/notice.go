@@ -152,3 +152,19 @@ func Untold(file string) ([]Notice, error) {
 	}
 	return untold, saveNotices(file, list)
 }
+
+// Pending returns the notices not yet marked told, without marking them. A
+// read-only check uses it so the owner still sees them in `cache notice`.
+func Pending(file string) ([]Notice, error) {
+	list, err := readNotices(file)
+	if err != nil {
+		return nil, err
+	}
+	var pending []Notice
+	for _, n := range list {
+		if !n.Told {
+			pending = append(pending, n)
+		}
+	}
+	return pending, nil
+}

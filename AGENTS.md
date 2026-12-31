@@ -45,6 +45,7 @@ Every tool follows the AXI rules (github.com/kunchenguid/axi): results and error
 - `bin/fm-nightly-timer`: a live `tick` starts real builds and uploads: ask first. `plan`, `tick --dry-run` and `plist` are free.
 - `bin/fm-stores-timer` (`ft-axi timer stores`) costs nothing and only reads; it never signs in.
 - `ft-axi timer backup`: `run` and a live `tick` copy the app's real record, private data, to the drive the settings name: that and loading it are the Mac owner's call. `plan` and `tick --dry-run` change nothing ([Backup timer](docs/backup-timer.md)).
+- `ft-axi health`: read-only check of the configured timers, GitHub sign-in, Apple web session as the stores timer saved it, ft-axi crashes and unread low-space notices. It never signs in. Its timer posts one Mac notification per change. `ft-axi health install` loads that timer on each Mac ([Health check](docs/health.md)). The existing daily outside-wait check prints the same list; file no second daily automation. No Discord message is sent, and any future webhook stays in Secrets or the owner's secret store, never in settings or logs.
 
 ### CI, codespace and releases
 
@@ -101,6 +102,7 @@ Usage, setup, flags and explanation for each tool are in `docs/`:
 | Memory held by tasks and programs | [Memory](docs/memory.md) |
 | Token and review figures | [Stats](docs/stats.md) |
 | Outside checks and store status | [Outside checks](docs/outside.md) |
+| Health check of timers and other faults | [Health check](docs/health.md) |
 | CI checks, audit and running-job status | [CI checks](docs/ci.md) |
 | GitHub codespace | [Codespace](docs/codespace.md) |
 | Claude cloud sessions | [Claude cloud sessions](docs/cloud.md) |

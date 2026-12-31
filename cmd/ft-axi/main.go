@@ -33,6 +33,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftcodespace"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftflow"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftflowwalk"
+	"github.com/kayis-rahman/ft-axi/internal/tool/fthealth"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftinstall"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftnames"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftpermit"
@@ -58,6 +59,7 @@ var tools = []tool{
 	{"outside", &fmoutside.Spec, fmoutside.Main},
 	{"cache", &fmcache.Spec, fmcache.Main},
 	{"stats", &fmstats.Spec, fmstats.Main},
+	{"health", &fthealth.Spec, fthealth.Main},
 	{"timer backup", &ftbackuptimer.Spec, ftbackuptimer.Main},
 	{"timer nightly", &fmnightlytimer.Spec, fmnightlytimer.Main},
 	{"timer stores", &fmstorestimer.Spec, fmstorestimer.Main},
@@ -87,7 +89,7 @@ var late = []tool{
 	{"timer update", &ftupdate.Spec, func(args []string) { ftupdate.Main(args, oldNames()) }},
 }
 
-const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, a daily record backup, cache trimming, reports, app release numbers, CI checks, a private-name check before a push, a GitHub codespace and Claude cloud sessions. Cache trimming also runs on Linux."
+const description = "Agent tools for a Mac: the simulator lease, browser profiles, Colab GPU jobs, test runs that queue and then move to Colab, timers, a health check of the timers, a daily record backup, cache trimming, reports, app release numbers, CI checks, a private-name check before a push, a GitHub codespace and Claude cloud sessions. Cache trimming also runs on Linux."
 
 func main() {
 	name := filepath.Base(os.Args[0])
