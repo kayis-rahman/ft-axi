@@ -175,6 +175,11 @@ func (c *Client) Usage(ctx context.Context) (Usage, error) {
 	now := c.Now().UTC()
 	path := fmt.Sprintf("/users/%s/settings/billing/usage/summary?year=%d&month=%d", user.Login, now.Year(), now.Month())
 	if err := c.call(ctx, "GET", path, &summary); err != nil {
+		// GitHub answers 404, not 403, to a sign-in that may not read billing. That
+		// the scope is what was missing is not confirmed, so the hint says likely.
+		if strings.Contains(err.Error(), "HTTP 404") {
+			err = fmt.Errorf("%w; the GitHub sign-in likely lacks the user scope, add it with: gh auth refresh -h github.com -s user", err)
+		}
 		return u, err
 	}
 	for _, item := range summary.Items {

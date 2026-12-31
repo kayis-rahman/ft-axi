@@ -60,7 +60,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 | `health` | `launchctl`; `gh-axi` for the GitHub sign-in check; run `ft-axi health install` once on each Mac |
 | `release` | Git; `candidate` also needs [`gh`](https://cli.github.com), `set-xcode-number` also needs [`asc`](https://github.com/rorkai/App-Store-Connect-CLI). It also runs in CI without installing ([docs/release.md](docs/release.md)) |
 | `ci` | `gh`, signed in; `circleci`, signed in, for CircleCI; a `ci` settings section for the bare view |
-| `codespace` | `gh-axi`, signed in with the `codespace` scope; a `codespace` settings section |
+| `codespace` | `gh-axi`, signed in with the `codespace` and `user` scopes; a `codespace` settings section |
 | `cloud` | `claude`, signed in with a claude.ai account, and `git`; a `cloud` settings section |
 
 ## More docs
