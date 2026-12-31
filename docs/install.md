@@ -51,7 +51,7 @@ A permission given to earlier builds does not carry over to the first signed one
 
 ### After an update
 
-The [update timer](update-timer.md) does this by itself for merged `main`. By hand, `go run ./cmd/ft-axi install` again. It builds the checkout, signs, checks that the designated requirement names no build hash, renames the new program into place, and makes the old names in `~/.local/bin` and the checkout's `bin` links to it. When any step before the rename fails, the earlier install stays. With no certificate it stops.
+The [update timer](update-timer.md) does this by itself for merged `main`. By hand, `go run ./cmd/ft-axi install` again. It builds the checkout, signs, checks that the designated requirement names no build hash, keeps the program it replaces as `~/.local/bin/.ft-axi.previous`, renames the new program into place, and makes the old names in `~/.local/bin` and the checkout's `bin` links to it. When any step before the rename fails, the earlier install stays. With no certificate it stops.
 
 An install also unloads and loads again each loaded launch agent that starts ft-axi, since macOS may refuse to start one loaded before the program was replaced. An agent with a run under way is left; the next install or the update timer loads it.
 

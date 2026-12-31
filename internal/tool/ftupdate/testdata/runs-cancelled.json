@@ -1,0 +1,15 @@
+{
+  "total_count": 1,
+  "check_runs": [
+    {
+      "id": 163457815312,
+      "name": "test",
+      "head_sha": "SHA",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "app": {
+        "slug": "github-actions"
+      }
+    }
+  ]
+}

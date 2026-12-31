@@ -25,7 +25,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
 | `ft-axi timer stores` | saves what each store says about your apps once a day, for a panel to read |
-| `ft-axi timer update` | installs newly merged ft-axi from a kept checkout while the Mac is idle |
+| `ft-axi timer update` | installs newly merged ft-axi that passed its check from a kept checkout while the Mac is idle |
 | `ft-axi guard` | a tool-call hook that refuses long sleeps and commands that would sign in unasked |
 
 `ft-axi <area> --help` lists an area's actions, and `skills/ft-axi/SKILL.md` lists them all for an agent.

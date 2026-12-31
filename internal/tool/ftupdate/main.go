@@ -1,7 +1,8 @@
 // Package ftupdate is `ft-axi timer update`, the launch job that installs newly
-// merged ft-axi from a kept checkout while the Mac is idle. It installs only
-// through the signed `ft-axi install`: it never makes a certificate, installs
-// ad hoc or replaces a build that main does not hold.
+// merged ft-axi from a kept checkout while the Mac is idle. It installs only a
+// commit whose test check passed, and only through the signed `ft-axi install`:
+// it never makes a certificate, installs ad hoc or replaces a build that main
+// does not hold. A build that does not start is switched back.
 package ftupdate
 
 import (
@@ -28,6 +29,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/invocation"
 	"github.com/kayis-rahman/ft-axi/internal/launchd"
 	"github.com/kayis-rahman/ft-axi/internal/reload"
+	"github.com/kayis-rahman/ft-axi/internal/settings"
 	"github.com/kayis-rahman/ft-axi/internal/tool/ftinstall"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
 )
@@ -47,10 +49,10 @@ const (
 
 // Spec is the command's help and the flags it takes. It has no old name.
 var Spec = axi.Tool{
-	Description: "Install newly merged ft-axi by itself: every ten minutes, when this computer is idle, bring a kept checkout up to the project's main and run the signed `ft-axi install` there.",
+	Description: "Install newly merged ft-axi by itself: every ten minutes, when this computer is idle and main's test check passed, bring a kept checkout up to it and run the signed `ft-axi install` there. A build that does not start is switched back.",
 	Commands: []*axi.Command{
 		{Name: "plan", Summary: "show the checkout the timer installs from and what it last did"},
-		{Name: "tick", Summary: "install main if it is newer than the installed build and the Mac is idle (used by the launch job)",
+		{Name: "tick", Summary: "install main if it is newer than the installed build, its test check passed and the Mac is idle (used by the launch job)",
 			Flags: []axi.Flag{
 				{Name: "checkout", Value: "<folder>", Def: "", Help: "the kept checkout (default: the one `install` was run in)"},
 				{Name: "dry-run", Def: false, Help: "say what would happen and change nothing; only spelled exactly --dry-run"},
@@ -58,6 +60,7 @@ var Spec = axi.Tool{
 		{Name: "install", Summary: "run inside the kept checkout: load the launch job that runs tick every ten minutes.\nThe installed ft-axi must already be signed"},
 		{Name: "uninstall", Summary: "remove the launch job"},
 		{Name: "reload", Args: "<label> <plist>", Min: 2, Max: 2, Hidden: true, Summary: "load the update job again once it has exited"},
+		{Name: "smoke", Hidden: true, Summary: "read the settings, as a newly installed build must"},
 	},
 	Live: Live,
 }
@@ -72,6 +75,17 @@ type state struct {
 	// the owner was told.
 	WaitingSince time.Time `json:"waiting_since,omitzero"`
 	ToldWaiting  bool      `json:"told_waiting,omitempty"`
+	// Passed is a commit whose check need not be read again. GitHub is not
+	// asked before AskAfter, about AskCommit or, when that is "", at all.
+	Passed    string    `json:"passed,omitempty"`
+	AskCommit string    `json:"ask_commit,omitempty"`
+	AskAfter  time.Time `json:"ask_after,omitzero"`
+	ToldHeld  string    `json:"told_held,omitempty"`
+	// Unchecked is installed or being installed and has not yet been seen to
+	// start; Installed has; Rejected did not and is never installed again.
+	Unchecked string `json:"unchecked,omitempty"`
+	Installed string `json:"installed,omitempty"`
+	Rejected  string `json:"rejected,omitempty"`
 }
 
 func stateFile() (string, error) {
@@ -133,10 +147,13 @@ func Live(d *toon.Doc) {
 var (
 	// A keychain window nobody answers would otherwise hold codesign for good.
 	installLimit = 10 * time.Minute
-	startHelper  = (*exec.Cmd).Start
-	now          = time.Now
-	read         = readProcesses
-	notify       = func(text string) error {
+	// How long launchd is watched for a timer it has just loaded.
+	startLimit  = 10 * time.Second
+	apiURL      = publicAPI
+	startHelper = (*exec.Cmd).Start
+	now         = time.Now
+	read        = readProcesses
+	notify      = func(text string) error {
 		out, err := exec.Command("/usr/bin/osascript", "-e",
 			"on run argv\ndisplay notification (item 1 of argv) with title \"ft-axi update\"\nend run", text).CombinedOutput()
 		if err != nil {
@@ -195,7 +212,9 @@ func run(ctx context.Context, args, names []string, out io.Writer) int {
 	case "uninstall":
 		err = launchd.UninstallCommand(out, label)
 	case "reload":
-		err = reloadSelf(ctx, reload.Job{Label: call.Args[0], Plist: call.Args[1]})
+		err = reloadSelf(ctx, reload.Job{Label: call.Args[0], Plist: call.Args[1]}, names, out)
+	case "smoke":
+		err = checkSettings(out)
 	}
 	if err != nil {
 		return axi.Fail(out, err)
@@ -491,6 +510,47 @@ func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.W
 		return stop("the checkout holds commits that main does not")
 	}
 	revision, modified := build(program)
+	// switchBack keeps a build that did not start from being tried again.
+	switchBack := func(commit string, why error) error {
+		text := short(commit) + " did not start and was switched back: " + why.Error()
+		if err := ftinstall.SwitchBack(ctx, dir, names, out); err != nil {
+			// An error after the program is back, as from an agent that still
+			// will not load, leaves the earlier build in place.
+			if built, _ := build(program); built == commit {
+				text = short(commit) + " did not start, and switching back failed: " + err.Error() + "; it failed with: " + why.Error()
+			} else {
+				text += "; after switching back: " + err.Error()
+			}
+		}
+		s.Rejected, s.Unchecked = commit, ""
+		return errors.Join(why, settled(text), tell(text))
+	}
+	verify := func(commit string, installErr error) error {
+		why := installErr
+		if why == nil {
+			why = smoke(ctx, program)
+		}
+		// A stopped run says nothing about the build; the next one checks it.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if why != nil {
+			return switchBack(commit, why)
+		}
+		s.Unchecked, s.Installed, s.Checkout = "", commit, dir
+		s.Failed, s.FailedAt = "", time.Time{}
+		return settled("installed " + short(commit))
+	}
+	// An install that was cut short left its build unchecked.
+	if s.Unchecked != "" && !dryRun {
+		if revision == s.Unchecked {
+			return verify(revision, nil)
+		}
+		s.Unchecked = ""
+		if err := save(); err != nil {
+			return err
+		}
+	}
 	if revision == merged && !modified {
 		return settled("up to date at " + short(merged))
 	}
@@ -505,6 +565,13 @@ func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.W
 	if !signed {
 		return stop("the installed ft-axi is not signed")
 	}
+	// Read by this build first, so that only the new one is blamed later.
+	if _, err := settings.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return stop(hold("the settings cannot be read: " + err.Error()))
+	}
+	if s.Rejected == merged {
+		return settled("holding: " + short(merged) + " did not start here; waiting for a newer main")
+	}
 	if s.Failed == merged && now().Sub(s.FailedAt) < retryAfter {
 		// The job keeps the reason it already logged; only a dry run has to say why.
 		if !dryRun {
@@ -512,11 +579,9 @@ func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.W
 		}
 		return say("not trying " + short(merged) + " again until a day after it failed")
 	}
-	p, err := read(ctx)
-	if err != nil {
-		return err
-	}
-	if why := busy(p, names, os.Getpid()); why != "" {
+	// waiting says why merged is not installed yet, and tells the owner once it
+	// has been so for a day.
+	waiting := func(why string) error {
 		if s.WaitingSince.IsZero() {
 			s.WaitingSince = now()
 		}
@@ -524,7 +589,7 @@ func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.W
 		if dryRun {
 			prefix = "would wait to install "
 		}
-		if err := say(prefix + short(merged) + ": " + why); err != nil {
+		if err := errors.Join(say(prefix+short(merged)+": "+why), save()); err != nil {
 			return err
 		}
 		if s.ToldWaiting || now().Sub(s.WaitingSince) < tellWaitingAfter {
@@ -533,21 +598,67 @@ func tick(ctx context.Context, dir string, names []string, dryRun bool, out io.W
 		s.ToldWaiting = true
 		return errors.Join(tell("a newer ft-axi has waited a day to install: "+why), save())
 	}
+	if s.Passed != merged {
+		if !dryRun && now().Before(s.AskAfter) && (s.AskCommit == "" || s.AskCommit == merged) {
+			return nil
+		}
+		s.AskCommit, s.AskAfter = "", time.Time{}
+		v, err := checked(ctx, dir, url, merged)
+		if err != nil {
+			var limit rateLimited
+			if errors.As(err, &limit) {
+				s.AskAfter = limit.reset
+			}
+			return waiting("its check cannot be read: " + err.Error())
+		}
+		if v.held {
+			s.AskCommit, s.AskAfter = merged, now().Add(askHeldAfter)
+			told := s.ToldHeld == merged
+			s.ToldHeld = merged
+			line := hold(v.why).Error()
+			if err := errors.Join(settled(line), save()); err != nil || told {
+				return err
+			}
+			return tell(line)
+		}
+		if v.why != "" {
+			return waiting(v.why)
+		}
+		s.Passed = merged
+		if err := save(); err != nil {
+			return err
+		}
+	}
+	p, err := read(ctx)
+	if err != nil {
+		return err
+	}
+	if why := busy(p, names, os.Getpid()); why != "" {
+		return waiting(why)
+	}
 	if dryRun {
 		return say("would install " + short(merged))
 	}
 	if _, err := git(ctx, dir, "merge", "--ff-only", "--quiet", merged); err != nil {
 		return err
 	}
+	// Written first: a run killed during the install still checks the build.
+	s.Unchecked = merged
+	if err := save(); err != nil {
+		return err
+	}
 	limited, cancel := context.WithTimeout(ctx, installLimit)
 	defer cancel()
-	if err := ftinstall.Install(limited, dir, names, out); err != nil {
+	err = ftinstall.Install(limited, dir, names, out)
+	// An install can fail after the program is in place, as when an agent does
+	// not load again.
+	if built, _ := build(program); err != nil && built != merged {
+		s.Unchecked = ""
 		s.Failed, s.FailedAt = merged, now()
 		text := "installing " + short(merged) + " failed: " + err.Error()
 		return errors.Join(err, settled(text), tell(text))
 	}
-	s.Failed, s.FailedAt = "", time.Time{}
-	return settled("installed " + short(merged))
+	return verify(merged, err)
 }
 
 // spawnReload starts a helper that loads this job again after it exits, when
@@ -575,7 +686,7 @@ func spawnReload(out io.Writer) error {
 	return startHelper(cmd)
 }
 
-func reloadSelf(ctx context.Context, job reload.Job) error {
+func reloadSelf(ctx context.Context, job reload.Job, names []string, out io.Writer) error {
 	wait, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	for reload.Running(wait, job.Label) && wait.Err() == nil {
@@ -589,9 +700,51 @@ func reloadSelf(ctx context.Context, job reload.Job) error {
 	if err := reload.Forget(job.Label); err != nil {
 		return err
 	}
-	if err := reload.Again(ctx, job); err != nil {
-		return errors.Join(err, reload.Mark([]reload.Job{job}),
-			notify("the update timer did not load again; run ft-axi timer update install in the kept checkout"))
+	err := reload.Again(ctx, job)
+	if err == nil {
+		err = reload.Started(ctx, job.Label, startLimit)
 	}
-	return nil
+	if err == nil {
+		return nil
+	}
+	back, backErr := switchSelfBack(ctx, job, names, out)
+	if back != "" && backErr == nil {
+		return errors.Join(err, notify(back+" did not start the update timer and was switched back"))
+	}
+	return errors.Join(err, backErr, reload.Mark([]reload.Job{job}),
+		notify("the update timer did not load again; run ft-axi timer update install in the kept checkout"))
+}
+
+// switchSelfBack puts the earlier build back when the one the timer just
+// installed cannot run the timer itself, which no later tick could notice. It
+// returns that commit, or "" when the job's failure is not a new build's.
+func switchSelfBack(ctx context.Context, job reload.Job, names []string, out io.Writer) (string, error) {
+	s, err := loadState()
+	if err != nil {
+		return "", err
+	}
+	program, err := ftinstall.Path()
+	if err != nil {
+		return "", err
+	}
+	commit, _ := build(program)
+	if commit == "" || commit != s.Installed {
+		return "", nil
+	}
+	// The tick the reload started may hold the lock for a moment.
+	unlock, err := reload.Lock()
+	for deadline := time.Now().Add(startLimit); errors.Is(err, reload.ErrLocked) && time.Now().Before(deadline); unlock, err = reload.Lock() {
+		time.Sleep(200 * time.Millisecond)
+	}
+	if err != nil {
+		return commit, err
+	}
+	defer unlock()
+	backErr := ftinstall.SwitchBack(ctx, s.Checkout, names, out)
+	if built, _ := build(program); built == commit {
+		return commit, backErr
+	}
+	// Recorded even when an agent then failed to load, so it is not tried again.
+	s.Rejected, s.Installed = commit, ""
+	return commit, errors.Join(backErr, s.save(), reload.Again(ctx, job), reload.Forget(job.Label))
 }
