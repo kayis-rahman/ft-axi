@@ -53,6 +53,23 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"content": base64.StdEncoding.EncodeToString([]byte(y))})
 		return
 	}
+	// A result read asks for runs of the repository and for a run's jobs.
+	// Neither is a start.
+	if r.Method != "POST" && (len(p) < 7 || strings.Contains(r.URL.Path, "/jobs") || strings.Contains(r.URL.Path, "/logs") || strings.Contains(r.URL.Path, "/annotations")) {
+		if strings.Contains(r.URL.Path, "/jobs") {
+			json.NewEncoder(w).Encode(map[string]any{"jobs": []any{}})
+			return
+		}
+		if strings.Contains(r.URL.Path, "/annotations") {
+			json.NewEncoder(w).Encode([]any{})
+			return
+		}
+		if strings.Contains(r.URL.Path, "/logs") {
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"workflow_runs": []any{}})
+		return
+	}
 	key := repo + " " + p[6]
 	if r.Method == "POST" {
 		b, _ := io.ReadAll(r.Body)

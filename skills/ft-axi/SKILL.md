@@ -104,7 +104,7 @@ Print token figures and a project's review summary. It reads only, and prints no
 
 ## health
 
-Read-only health check of the fleet tools on this Mac: whether each configured timer's launch agent is loaded, its last exit and its last success against its schedule, a refused GitHub sign-in, an ended Apple web session as the stores timer saved it, ft-axi crash reports since the last install, and unread low-space notices. Its timer posts one Mac notification per change and says when a fault clears.
+Read-only health check of the fleet tools on this Mac: whether each configured timer's launch agent is loaded, its last exit and its last success against its schedule, each nightly job's result, a refused GitHub sign-in, an ended Apple web session as the stores timer saved it, ft-axi crash reports since the last install, and unread low-space notices. Its timer posts one Mac notification per change and says when a fault clears.
 
 - `ft-axi health check`: print the health list, changing nothing; exits 1 when it finds a fault
 - `ft-axi health tick [flags]`: check and post one Mac notification per change (used by the launch job)
@@ -127,7 +127,7 @@ Copy the Infinitary app's record (its databases, attachments and saved card file
 
 Start nightly GitHub workflows at 4:00 in the time zone the settings file names. It uses the gh sign-in already on this Mac.
 
-- `ft-axi timer nightly plan`: the jobs and when they are due
+- `ft-axi timer nightly plan`: the jobs, when they are due, and each run's result (read only)
 - `ft-axi timer nightly tick [flags]`: start the jobs that are due and have not run (used by the launch job)
 - `ft-axi timer nightly install`: load the launchd job that runs tick every five minutes
 - `ft-axi timer nightly uninstall`: remove the launchd job

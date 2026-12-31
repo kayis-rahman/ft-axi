@@ -60,9 +60,12 @@ func NewSchedule(n *settings.Nightly) (Schedule, error) {
 // State is what one local day's ticks remember.
 type State struct {
 	Date string `json:"date"`
-	// Done holds jobs that need nothing more today. It also covers the moments
-	// before GitHub lists a run this command has just started.
+	// Done holds jobs that have a run tonight, so a later tick does not start
+	// them again. It is not a result: a run that has only started is not done.
 	Done map[string]string `json:"done"`
+	// Results is each job's conclusion, filled once the run and any run it
+	// starts afterwards have been read. Empty means not read yet.
+	Results map[string]JobResult `json:"results,omitempty"`
 	// Said is each job's last logged line, so five-minute ticks do not repeat it.
 	Said     map[string]string `json:"said"`
 	Notified bool              `json:"notified"`
@@ -79,8 +82,22 @@ type Timer struct {
 }
 
 type run struct {
-	Title  string `json:"display_title"`
-	Status string `json:"status"`
+	ID         int64     `json:"id"`
+	Name       string    `json:"name"`
+	Title      string    `json:"display_title"`
+	Status     string    `json:"status"`
+	Conclusion string    `json:"conclusion"`
+	Event      string    `json:"event"`
+	Created    time.Time `json:"created_at"`
+	Updated    time.Time `json:"updated_at"`
+	HeadSHA    string    `json:"head_sha"`
+	Path       string    `json:"path"`
+	Actor      login     `json:"actor"`
+	Trigger    login     `json:"triggering_actor"`
+}
+
+type login struct {
+	Login string `json:"login"`
 }
 
 func (s Schedule) at(now time.Time, hour int) time.Time {
@@ -106,6 +123,9 @@ func (t *Timer) tonight(ctx context.Context, j Job, now time.Time) ([]run, error
 			return nil, fmt.Errorf("list runs: %w", err)
 		}
 		for _, x := range r.Runs {
+			if x.Event == "" {
+				x.Event = event
+			}
 			if event == "schedule" || x.Title == RunName {
 				out = append(out, x)
 			}
@@ -220,16 +240,30 @@ func notice(failed []string) string {
 
 func (t *Timer) job(ctx context.Context, s *State, j Job, now time.Time, dryRun bool) (string, error) {
 	key := name(j)
-	if how := s.Done[key]; how != "" {
-		return "done: " + how, nil
+	// A finished reading is not asked for again. A run that is still going, or
+	// one whose conclusion was never stored, is read on the next tick.
+	if s.Done[key] != "" && finished(s.Results[key]) {
+		return formatResult(s.Results[key]), nil
 	}
 	runs, err := t.tonight(ctx, j, now)
 	if err != nil {
 		return "", err
 	}
 	if len(runs) > 0 {
+		// Remember the run before reading it, so a tick killed while reading
+		// does not start a second one. The reading is not a start.
 		s.Done[key] = "already ran tonight"
-		return "done: " + s.Done[key], nil
+		res, rerr := t.conclude(ctx, j, runs, now)
+		if rerr != nil {
+			res = JobResult{Repo: j.Repo, Workflow: j.Workflow, Result: unread, Error: rerr.Error()}
+		}
+		s.Results[key] = res
+		return formatResult(res), nil
+	}
+	// A start is recorded before GitHub lists the run. The next tick must not
+	// start it again while that list is still empty.
+	if s.Done[key] != "" {
+		return "started, not listed yet", nil
 	}
 	if j.After != "" && now.Before(t.at(now, LatestHour)) {
 		first, err := t.tonight(ctx, Job{Repo: j.Repo, Workflow: j.After}, now)
@@ -308,6 +342,9 @@ func (t *Timer) load(now time.Time) (*State, error) {
 	if s.Done == nil {
 		s.Done = map[string]string{}
 	}
+	if s.Results == nil {
+		s.Results = map[string]JobResult{}
+	}
 	if s.Said == nil {
 		s.Said = map[string]string{}
 	}
@@ -350,4 +387,26 @@ func (t *Timer) Done(now time.Time) (int, error) {
 		return 0, err
 	}
 	return len(s.Done), nil
+}
+
+// Saved is the last reading tick stored. It asks GitHub nothing. A job with
+// no stored reading is absent, which Summary calls not read yet when none are.
+func (t *Timer) Saved(now time.Time) ([]JobResult, error) {
+	s, err := t.load(now)
+	if err != nil {
+		return nil, err
+	}
+	if len(s.Results) == 0 {
+		return nil, nil
+	}
+	out := make([]JobResult, 0, len(t.Jobs))
+	for _, j := range t.Jobs {
+		r, ok := s.Results[name(j)]
+		if !ok {
+			r = JobResult{Repo: j.Repo, Workflow: j.Workflow, Result: unread, Error: "not read yet"}
+		}
+		r.Repo, r.Workflow = j.Repo, j.Workflow
+		out = append(out, r)
+	}
+	return out, nil
 }

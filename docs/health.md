@@ -9,11 +9,13 @@ For every timer whose settings section exists, it shows whether the launch agent
 | Timer | Launch agent | Schedule | Last success comes from |
 |---|---|---|---|
 | `cache` | `com.fleet-tools.cache-trim` | hourly; late after 2 hours | the time of `~/Library/Logs/fm-cache.log` |
-| `nightly` | `com.fleet-tools.nightly-timer` | daily at 4:00 in `nightly.time_zone`, due by 5:00 | the nightly state file once all jobs are done; otherwise each job's last `done` line in `~/Library/Logs/fm-nightly-timer.log` |
+| `nightly` | `com.fleet-tools.nightly-timer` | daily at 4:00 in `nightly.time_zone`, due by 5:00 | the nightly state file once every job's stored result is `passed` or `skipped`; otherwise each job's last `done` line in `~/Library/Logs/fm-nightly-timer.log` |
 | `stores` | `com.fleet-tools.stores-timer` | daily at 7:00 in `stores.time_zone`, due by 8:00 | a saved stores snapshot with at least one listing read, else the newest such snapshot in its history, else the log |
 | `testlab` | `com.fleet-tools.testlab-timer` | daily at 10:23 UTC, due by 11:23 UTC | the last `dispatched` or `already-run` line in `~/Library/Logs/fm-testlab-timer.log` |
 | `update` | `com.fleet-tools.update-timer` | every 10 minutes | its last logged action or state file; only a failed install or a failed launch exit is a fault |
 | `backup` | `com.fleet-tools.backup-timer` | daily at `backup.hour` in `backup.time_zone`, due by one hour after | the backup timer's state file's saved time, else its log's time |
+
+It also reads each nightly job's result for tonight: `passed`, `skipped`, `failed`, `running`, `never`, `no_runner` or `unread`, including a run that job starts afterwards. A failed step is named with its first error message. A check no runner took (`no_runner`) is not reported as a failed test. The read only sends GET: it does not start, rerun or upload a workflow. A `failed` or `no_runner` result is a fault, once per run. The tables are `nightly_jobs` and `nightly_follows`.
 
 It also reports:
 

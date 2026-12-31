@@ -1,5 +1,6 @@
 // Package fthealth is `ft-axi health`, the read-only health check of the fleet
-// tools on one Mac, and its timer that posts one Mac notification per change.
+// tools on one Mac, including each nightly job's result, and its timer that
+// posts one Mac notification per change.
 package fthealth
 
 import (
@@ -15,6 +16,7 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/axi"
 	"github.com/kayis-rahman/ft-axi/internal/health"
 	"github.com/kayis-rahman/ft-axi/internal/launchd"
+	"github.com/kayis-rahman/ft-axi/internal/nightly"
 	"github.com/kayis-rahman/ft-axi/internal/reload"
 	"github.com/kayis-rahman/ft-axi/internal/toon"
 )
@@ -26,7 +28,7 @@ const (
 
 // Spec is the tool's command table.
 var Spec = axi.Tool{
-	Description: "Read-only health check of the fleet tools on this Mac: whether each configured timer's launch agent is loaded, its last exit and its last success against its schedule, a refused GitHub sign-in, an ended Apple web session as the stores timer saved it, ft-axi crash reports since the last install, and unread low-space notices. Its timer posts one Mac notification per change and says when a fault clears.",
+	Description: "Read-only health check of the fleet tools on this Mac: whether each configured timer's launch agent is loaded, its last exit and its last success against its schedule, each nightly job's result, a refused GitHub sign-in, an ended Apple web session as the stores timer saved it, ft-axi crash reports since the last install, and unread low-space notices. Its timer posts one Mac notification per change and says when a fault clears.",
 	Commands: []*axi.Command{
 		{Name: "check", Summary: "print the health list, changing nothing; exits 1 when it finds a fault",
 			Examples: []string{"{} check"}},
@@ -37,7 +39,7 @@ var Spec = axi.Tool{
 		{Name: "plist", Summary: "print the launchd job"},
 	},
 	Live: Live,
-	Notes: `Only timers whose settings section exists are checked: cache, nightly, stores, testlab and backup. The update timer has no settings section, so it is always checked. The Apple web session is read from the stores timer's saved snapshot; this command never signs in. The timer stores fault keys in ~/.local/state/ft-axi/health.json, so a fault is notified once, not again on a repeat tick, and a cleared fault is notified once. The existing daily outside-wait check prints this same list; no second daily automation is added.
+	Notes: `Only timers whose settings section exists are checked: cache, nightly, stores, testlab and backup. The update timer has no settings section, so it is always checked. The Apple web session is read from the stores timer's saved snapshot; this command never signs in. The timer stores fault keys in ~/.local/state/ft-axi/health.json, so a fault is notified once, not again on a repeat tick, and a cleared fault is notified once. A nightly job that failed, or whose check no runner took, is such a fault, once per run. The reading starts, reruns and uploads nothing. The existing daily outside-wait check prints this same list; no second daily automation is added.
 Exit status: 0 no faults, 1 faults found or unable to check, 2 a wrong command line.
 `,
 }
@@ -221,6 +223,10 @@ func render(r health.Report) string {
 		faults = append(faults, []any{f.Key, f.Kind, f.Timer, f.Text})
 	}
 	d.Table("faults", "none", []string{"key", "kind", "timer", "text"}, faults)
+	if r.NightlyRead != "" {
+		d.Field("nightly_read", r.NightlyRead)
+	}
+	nightly.WriteResults(&d, r.NightlyJobs)
 	return d.String()
 }
 
