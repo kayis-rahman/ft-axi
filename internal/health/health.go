@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	stdmaps "maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/kayis-rahman/ft-axi/internal/cleanup"
 	"github.com/kayis-rahman/ft-axi/internal/nightly"
+	"github.com/kayis-rahman/ft-axi/internal/privacy"
 	"github.com/kayis-rahman/ft-axi/internal/settings"
 	"github.com/kayis-rahman/ft-axi/internal/testlab"
 )
@@ -34,6 +36,7 @@ const (
 	NightlyLabel = nightly.Label
 	StoresLabel  = "com.fleet-tools.stores-timer"
 	TestlabLabel = testlab.Label
+	PrivacyLabel = privacy.Label
 	UpdateLabel  = "com.fleet-tools.update-timer"
 	BackupLabel  = "com.fleet-tools.backup-timer"
 	// HealthLabel is this check's own timer, loaded by `ft-axi health install`.
@@ -636,6 +639,28 @@ func backupLastSuccess(home string) (time.Time, error) {
 	return at, nil
 }
 
+// privacyTimer checks the privacy text timer, and repeats what it is waiting
+// on the owner for: a live page that stays wrong, and a pull request left a day.
+func privacyTimer(now time.Time, home string, errCfg error, launch func(string) (string, bool)) (Timer, []Fault) {
+	state, stateErr := privacy.LoadState(filepath.Join(home, "Library", "Application Support", privacy.Name))
+	t, faults := timerCheck(now, home, "privacy", PrivacyLabel, errCfg, launch,
+		func(string) (time.Time, error) { return state.LastSuccess, stateErr },
+		func(now time.Time) (time.Time, string) { return now.Add(-2 * time.Hour), "every 15 minutes" }, true)
+	for _, page := range slices.Sorted(stdmaps.Keys(state.Apps)) {
+		if c := state.Apps[page]; c.Failed != "" {
+			faults = append(faults, Fault{Key: "privacy-live:" + page + ":" + c.Blob, Kind: "privacy", Timer: "privacy",
+				Text: "The live privacy page of " + page + " does not show the published text."})
+		}
+	}
+	for _, page := range slices.Sorted(stdmaps.Keys(state.Pulls)) {
+		if p := state.Pulls[page]; p.Number != 0 && now.Sub(p.Since) >= 24*time.Hour {
+			faults = append(faults, Fault{Key: "privacy-pr:" + strconv.Itoa(p.Number), Kind: "privacy", Timer: "privacy",
+				Text: "The privacy pull request of " + page + " has waited a day for a merge: " + p.URL})
+		}
+	}
+	return t, faults
+}
+
 // timerCheck fills one timer's row and its faults from the common launchd and
 // stale-success rules.
 func timerCheck(now time.Time, home, name, label string, errCfg error, launch func(string) (string, bool),
@@ -796,6 +821,12 @@ func Check(ctx context.Context, d Deps, now time.Time) (Report, error) {
 			}
 			faults = append(faults, nightlyFaults(rows)...)
 		}
+	}
+	if s.Privacy != nil {
+		_, cfgErr := settings.LoadPrivacy()
+		t, f := privacyTimer(now, home, cfgErr, launch)
+		r.Timers = append(r.Timers, t)
+		faults = append(faults, f...)
 	}
 	if s.Stores != nil {
 		cfg, cfgErr := settings.LoadStores()

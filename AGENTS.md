@@ -44,6 +44,7 @@ Every tool follows the AXI rules (github.com/kunchenguid/axi): results and error
 - `ft-axi timer update`: a live `tick` signs with the login keychain certificate; loading it is the Mac owner's call. `plan` and `tick --dry-run` change nothing.
 - `bin/fm-nightly-timer`: a live `tick` starts real builds and uploads: ask first. `plan`, `tick --dry-run` and `plist` are free. `plan` reads each run's result and starts, reruns and uploads nothing.
 - `bin/fm-stores-timer` (`ft-axi timer stores`) costs nothing and only reads; it never signs in.
+- `ft-axi timer privacy`: a live `tick` pushes a branch and opens a pull request on the site the settings name, and never merges; loading it is the Mac owner's call. `plan` and `tick --dry-run` only read ([Privacy timer](docs/privacy-timer.md)).
 - `ft-axi timer backup`: `run` and a live `tick` copy the app's real record, private data, to the drive the settings name: that and loading it are the Mac owner's call. `plan` and `tick --dry-run` change nothing ([Backup timer](docs/backup-timer.md)).
 - `ft-axi health`: read-only check of the configured timers, GitHub sign-in, Apple web session as the stores timer saved it, ft-axi crashes and unread low-space notices. It never signs in. Its timer posts one Mac notification per change. `ft-axi health install` loads that timer on each Mac ([Health check](docs/health.md)). The existing daily outside-wait check prints the same list; file no second daily automation. No Discord message is sent, and any future webhook stays in Secrets or the owner's secret store, never in settings or logs.
 
@@ -111,4 +112,4 @@ Usage, setup, flags and explanation for each tool are in `docs/`:
 | Guard hook behaviour and install | [The fm-guard hook](docs/guard.md) |
 | Flow credit balance | [Flow credit balance](docs/flow.md) |
 | Flow walk video | [A walk video with Google Flow](docs/flow-walk.md) |
-| Timers: backup, nightly, Test Lab, stores, update | [backup](docs/backup-timer.md), [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md) |
+| Timers: backup, nightly, privacy, Test Lab, stores, update | [backup](docs/backup-timer.md), [nightly](docs/nightly-timer.md), [privacy](docs/privacy-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md) |

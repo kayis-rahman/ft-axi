@@ -62,6 +62,14 @@
     "private_names": {"list": "~/.config/ft-axi/private-names.txt", "repos": ["example/tool"]}
   },
   "backup": {"source": "~/Library/Application Support/infinitary", "drive": "/Volumes/Extra", "folder": "Backups/infinitary", "keep_days": 7, "hour": 5, "time_zone": "Europe/London"},
+  "privacy": {
+    "github_owner": "example",
+    "site": {"repo": "site", "sources": "src/privacy/sources.json", "sync": "tools/privacysync"},
+    "check": {"repo": "release-tools", "dir": "releasekit"},
+    "commit_name": "Example",
+    "commit_email": "1+example@users.noreply.github.com",
+    "apps": [{"name": "My Game", "page": "my-game", "repo": "game"}]
+  },
   "codespace": {"repo": "example/app", "budget_checked": "2026-01-02"},
   "cloud": {"repos": ["example/app"], "model": "claude-sonnet-5-6"},
   "ci": {
@@ -83,18 +91,20 @@
 | `colab_test` | `ft-axi colab test`, `ft-axi test run` | `colab test` stops with an error and sends nothing; `test run` stays in the heavy-run line |
 | `stores` | `ft-axi outside stores`, `ft-axi timer stores` | it stops with an error; `outside check` does not need it |
 | `backup` | `ft-axi timer backup` | it stops with an error; the launch job also notifies |
+| `privacy` | `ft-axi timer privacy` | the timer stops with an error |
 | `guard` | `ft-axi guard`, `ft-axi names` | the Python rule and the private-name check are off |
 | `codespace` | `ft-axi codespace` | it stops with an error |
 | `cloud` | `ft-axi cloud` | `start`, `fetch` and `drop` stop with an error |
 | `ci` | `ft-axi ci` run bare | it stops with an error; `ci why`, `ci logs` and `ci audit --repo` do not need it |
 
-- `ft-axi health` checks only the timers whose settings section exists (`cache`, `nightly`, `stores`, `testlab` and `backup`); the update timer needs none. It adds no settings keys and never signs in. See [Health check](health.md).
+- `ft-axi health` checks only the timers whose settings section exists (`cache`, `nightly`, `privacy`, `stores`, `testlab` and `backup`); the update timer needs none. It adds no settings keys and never signs in. See [Health check](health.md).
 - `browser`: each profile needs its own `port`. With a `label` it also needs a `colour`, and no two profiles share either. `cache_dir` is a folder for profile caches on another drive; while it is missing, profiles cache inside themselves.
 - `cache`: `work_drive` holds `cache/`, `offload/`, `tmp/` and `Xcode/` folders, `tools_drive` holds `offload/` and `BuildCache/home/` folders. A drive that is not mounted is left out. The other five keys are off unless set; see [what they do](cache.md#build-folders-temporary-files-claude-history-and-low-space): `build_unused_hours` deletes a task's build folder under `BuildCache/`, `temp_days` empties old entries of the work drive's `tmp/`, `free_floor_gb` deletes early when a drive runs low (the internal disk where neither drive is named, idle working copies' packages and build output included), `claude_history_days` deletes old Claude Code conversations, and `task_temp_warn_gb` warns, deleting nothing, when one Infinitary task's temporary folder passes that size. A copy of ft-axi built before these keys refuses a file that has them, so install first and add them after.
 - `nightly`: jobs start in the order listed. A job with `after` waits for that workflow of the same repository, or for 5:00. A job that has started is not done until its run's conclusion, and a run it starts afterwards, have been read. See [Nightly timer](nightly-timer.md).
 - `testlab`: all seven days are required.
 - `guard`: `refuse_python` turns on the Python rule. `private_names` turns on the [private-name check](private-names.md): `list` is the file of names (a whole path or `~/…`) and `repos` the public repositories, by `owner/name`. An older build refuses a file that has `private_names`, so install first.
 - `backup`: every key is required. An older build refuses a file that has this section, so install first. See [backup timer](backup-timer.md).
+- `privacy`: `github_owner` owns every repository named here. `site.sources` is the site's record of each text's blob, `site.sync` the folder of its sync tool, and `check` where the `privacy live` program is. Each app has a `name` for notices, a `page` that is its key in the sources file and a `repo`. `commit_name` and `commit_email` sign the commits. An older build refuses a file that has this section, so install first. See [Privacy timer](privacy-timer.md).
 - `codespace`: `repo` is the `owner/name` whose codespace is kept. `budget_checked` is the day someone saw the account's $0 Codespaces budget that stops usage; `create` refuses without it. See [codespace](codespace.md). An older build refuses a file that has this section, so install first.
 - `cloud`: `repos` are the `owner/name` a cloud session may be started for, each connected to Claude by its owner. `model`, `max_sessions` (2) and `keep_percent` (20) may be left out. See [Claude cloud sessions](cloud.md). An older build refuses a file that has this section, so install first.
 - `ci`: `github_owner` and `repos` are required; `other_runners` are labels of self-hosted runners `ci audit` asks no size label of. See [CI checks](ci.md) for the rest; an older build refuses a file that has this section, so install first.

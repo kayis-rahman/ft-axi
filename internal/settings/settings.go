@@ -36,7 +36,9 @@ type Settings struct {
 	Cloud *Cloud `json:"cloud,omitempty"`
 	// Backup is the daily copy of an app's record to another drive.
 	Backup *Backup `json:"backup,omitempty"`
-	Guard  Guard   `json:"guard"`
+	// Privacy is the apps whose privacy text a site republishes.
+	Privacy *Privacy `json:"privacy,omitempty"`
+	Guard   Guard    `json:"guard"`
 }
 
 // Browser lists the kept Brave profiles.
@@ -364,6 +366,77 @@ func LoadBackup() (*Backup, error) {
 		return nil, fmt.Errorf("backup time_zone %q is not a zone such as Europe/London", b.TimeZone)
 	}
 	return b, nil
+}
+
+// Privacy names the site that republishes each app's privacy text, the apps,
+// and the release kit that checks the live pages.
+type Privacy struct {
+	GitHubOwner string      `json:"github_owner"`
+	Site        PrivacySite `json:"site"`
+	// Check is the repository and folder of the program whose "privacy live"
+	// action checks a live page.
+	Check PrivacyCheck `json:"check"`
+	// CommitName and CommitEmail sign the job's commits on the site.
+	CommitName  string       `json:"commit_name"`
+	CommitEmail string       `json:"commit_email"`
+	Apps        []PrivacyApp `json:"apps"`
+}
+
+// PrivacySite is the site's repository and where things are in it.
+type PrivacySite struct {
+	Repo string `json:"repo"`
+	// Sources records the blob of each text the site holds.
+	Sources string `json:"sources"`
+	// Sync is the folder of the tool that copies an app's text into the site.
+	Sync string `json:"sync"`
+}
+
+// PrivacyCheck is where the live check's program is.
+type PrivacyCheck struct {
+	Repo string `json:"repo"`
+	Dir  string `json:"dir"`
+}
+
+// PrivacyApp is one app: Page is its page name on the site, Name what notices
+// call it.
+type PrivacyApp struct {
+	Name string `json:"name"`
+	Page string `json:"page"`
+	Repo string `json:"repo"`
+}
+
+var reName = regexp.MustCompile(`^[A-Za-z0-9_][\w.-]*$`)
+
+// LoadPrivacy returns the privacy section.
+func LoadPrivacy() (*Privacy, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	p := s.Privacy
+	if p == nil || len(p.Apps) == 0 {
+		return nil, missing("privacy")
+	}
+	// The names go into request paths, folder names and command lines.
+	names := []string{p.GitHubOwner, p.Site.Repo, p.Check.Repo}
+	for _, a := range p.Apps {
+		if a.Name == "" {
+			return nil, errors.New("every privacy app needs a name, a page and a repo")
+		}
+		names = append(names, a.Page, a.Repo)
+	}
+	for _, n := range names {
+		if !reName.MatchString(n) {
+			return nil, fmt.Errorf("privacy: %q is not a name; github_owner, the repos and each app's page are needed", n)
+		}
+	}
+	if !filepath.IsLocal(p.Site.Sources) || !filepath.IsLocal(p.Site.Sync) || !filepath.IsLocal(p.Check.Dir) {
+		return nil, errors.New("privacy needs site sources, site sync and check dir, each a path within its repository")
+	}
+	if p.CommitName == "" || p.CommitEmail == "" {
+		return nil, errors.New("privacy needs commit_name and commit_email")
+	}
+	return p, nil
 }
 
 // Guard holds the guard's optional rules.
