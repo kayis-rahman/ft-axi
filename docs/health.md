@@ -9,7 +9,7 @@ For every timer whose settings section exists, it shows whether the launch agent
 | Timer | Launch agent | Schedule | Last success comes from |
 |---|---|---|---|
 | `cache` | `com.fleet-tools.cache-trim` | hourly; late after 2 hours | the time of `~/Library/Logs/fm-cache.log` |
-| `nightly` | `com.fleet-tools.nightly-timer` | daily at 4:00 in `nightly.time_zone`, due by 5:00 | the nightly state file once every job's stored result is `passed` or `skipped`; otherwise each job's last `done` line in `~/Library/Logs/fm-nightly-timer.log` |
+| `nightly` | `com.fleet-tools.nightly-timer` | daily at 4:00 in `nightly.time_zone`, due by 5:00 | the nightly state file once the timer has read every job's run, whatever its result; otherwise each job's last reading line in `~/Library/Logs/fm-nightly-timer.log`. A failed job is a nightly fault, not a late timer |
 | `privacy` | `com.fleet-tools.privacy-timer` | every 15 minutes; late after 2 hours | the privacy timer's state file |
 | `stores` | `com.fleet-tools.stores-timer` | daily at 7:00 in `stores.time_zone`, due by 8:00 | a saved stores snapshot with at least one listing read, else the newest such snapshot in its history, else the log |
 | `testlab` | `com.fleet-tools.testlab-timer` | daily at 10:23 UTC, due by 11:23 UTC | the last `dispatched` or `already-run` line in `~/Library/Logs/fm-testlab-timer.log` |

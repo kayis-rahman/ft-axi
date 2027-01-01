@@ -250,13 +250,13 @@ func nightlyLastSuccess(home string, jobs []settings.Job) (time.Time, error) {
 		if uerr := json.Unmarshal(raw, &st); uerr != nil {
 			return time.Time{}, fmt.Errorf("%s: %w", path, uerr)
 		}
-		// A job counts as finished only when its stored result passed or was
-		// skipped. A run that merely started is not a success.
+		// The timer succeeded once it has read every job's run. A failed run
+		// is that job's own nightly fault, and one that merely started has no
+		// stored reading.
 		if len(st.Results) > 0 {
 			all := len(jobs) > 0
 			for _, j := range jobs {
-				r := st.Results[j.Repo+" "+j.Workflow].Result
-				if r != "passed" && r != "skipped" {
+				if !nightly.WasRead(st.Results[j.Repo+" "+j.Workflow]) {
 					all = false
 					break
 				}
@@ -267,9 +267,9 @@ func nightlyLastSuccess(home string, jobs []settings.Job) (time.Time, error) {
 		}
 	}
 	// The state resets at the due hour and may already have dropped yesterday's
-	// done jobs. The log's last done line for each job still says when it last
-	// completed.
-	latest, err := nightlyDoneFromLog(filepath.Join(home, "Library", "Logs", nightlyLog), jobs)
+	// readings. The log's last reading line for each job still says when it was
+	// last read.
+	latest, err := nightlyReadFromLog(filepath.Join(home, "Library", "Logs", nightlyLog), jobs)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -282,7 +282,7 @@ func nightlyLastSuccess(home string, jobs []settings.Job) (time.Time, error) {
 	return time.Time{}, nil
 }
 
-func nightlyDoneFromLog(path string, jobs []settings.Job) (time.Time, error) {
+func nightlyReadFromLog(path string, jobs []settings.Job) (time.Time, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return time.Time{}, nil
@@ -301,12 +301,10 @@ func nightlyDoneFromLog(path string, jobs []settings.Job) (time.Time, error) {
 			continue
 		}
 		// A job line reads "repo workflow.yml: done: ...".
-		rest := strings.TrimSpace(strings.TrimPrefix(line, fields[0]))
-		done := strings.Index(rest, ": done:")
-		if done < 0 {
+		name, read := nightly.ReadLine(strings.TrimPrefix(line, fields[0]))
+		if !read {
 			continue
 		}
-		name := strings.TrimSpace(rest[:done])
 		if at.After(byJob[name]) {
 			byJob[name] = at
 		}

@@ -96,6 +96,22 @@ func finished(r JobResult) bool {
 	return false
 }
 
+// WasRead reports whether r holds a reading of the job's run. A failed run and
+// one still going were read; only its result says how it went.
+func WasRead(r JobResult) bool { return finished(r) || r.Result == running }
+
+// ReadLine splits a tick's log line, without its timestamp, into the job and
+// whether the line records a reading of its run, in formatResult's words.
+func ReadLine(line string) (job string, read bool) {
+	job, said, _ := strings.Cut(strings.TrimSpace(line), ": ")
+	for _, start := range []string{"done:", "failed:", "no runner took ", "still running"} {
+		if strings.HasPrefix(said, start) {
+			return job, true
+		}
+	}
+	return job, false
+}
+
 func formatResult(r JobResult) string {
 	switch r.Result {
 	case passed:

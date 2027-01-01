@@ -421,6 +421,59 @@ func TestNoRunnerFaultIsNotAFailedTest(t *testing.T) {
 	}
 }
 
+// Intent (a failed job is its own fault): the timer that read every run is not
+// late, from its state file or, once that has reset, from its log.
+func TestNightlyTimerThatReadAFailedRunIsNotLate(t *testing.T) {
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct{ name, result, line, want string }{
+		{"state failed", "failed", "", "ok"},
+		{"state no runner", "no_runner", "", "ok"},
+		{"state running", "running", "", "ok"},
+		{"state unread", "unread", "", "late success"},
+		{"log failed", "", "failed: Run tests: TestFoo failed", "ok"},
+		{"log no runner", "", "no runner took test: no runner took it (ubuntu-latest)", "ok"},
+		{"log running", "", "still running", "ok"},
+		{"log unread", "", "result unread: HTTP 500", "late success"},
+		{"log only started", "", "started", "late success"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			settingstest.Write(t, home, settings.Settings{Nightly: &settings.Nightly{
+				GitHubOwner: "example", TimeZone: "UTC", Jobs: []settings.Job{{Repo: "alpha", Workflow: "ci.yml"}},
+			}})
+			path := filepath.Join(home, "Library", "Logs", nightlyLog)
+			body := now.Add(-7*time.Hour).Format(time.RFC3339) + " alpha ci.yml: " + c.line + "\n"
+			if c.result != "" {
+				path = filepath.Join(home, "Library", "Application Support", "fm-nightly-timer", "state.json")
+				body = `{"results":{"alpha ci.yml":{"workflow":"ci.yml","result":"` + c.result + `"}}}`
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, now.Add(-time.Hour), now.Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			r, err := Check(context.Background(), Deps{
+				Launchctl:   launching(map[string]int{UpdateLabel: 0, NightlyLabel: 0}),
+				GitHubCheck: func(context.Context) GitHubResult { return GitHubResult{State: "ok"} },
+				NightlyResults: func(context.Context, time.Time, *settings.Nightly) ([]nightly.JobResult, error) {
+					return nil, nil
+				},
+			}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := timerRow(t, r, "nightly").State; got != c.want {
+				t.Fatalf("state %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func writeNightlyPassed(t *testing.T, home string) {
 	t.Helper()
 	dir := filepath.Join(home, "Library", "Application Support", "fm-nightly-timer")
