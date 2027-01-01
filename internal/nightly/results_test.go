@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -324,6 +325,49 @@ func TestMarkerWaitsForTheLaterRun(t *testing.T) {
 	}
 	if later[0].Result != "failed" || later[0].Step != "ci.yml / Publish" || later[0].Error != "store refused the build" {
 		t.Fatalf("later run %+v", later[0])
+	}
+}
+
+// Intent (a stored result is re-read): a follow-on that fails after the run was
+// stored as passed replaces it, and a reading that fails meanwhile does not.
+func TestStoredPassIsReadAgainForALaterFollowOn(t *testing.T) {
+	created := utc(23, 4, 1)
+	h := &hub{runs: map[string][]map[string]any{
+		"ci.yml workflow_dispatch": {runObj(8, "Nightly", "completed", "success", "workflow_dispatch", "CI", "abc", "ci.yml", "someone", created)},
+	}}
+	timer := h.timer(t)
+	stored := func(at time.Time) string {
+		t.Helper()
+		if err := timer.Tick(context.Background(), at, false); err != nil {
+			t.Fatal(err)
+		}
+		got, err := timer.Saved(at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got[0].Result
+	}
+	if got := stored(utc(23, 5, 0)); got != "passed" {
+		t.Fatalf("first reading %q", got)
+	}
+	broken := *timer.GitHub
+	working := timer.GitHub
+	broken.Token = func(context.Context) (string, error) { return "", errors.New("no token") }
+	timer.GitHub = &broken
+	if got := stored(utc(23, 6, 0)); got != "passed" {
+		t.Fatalf("a failed repeat reading replaced the stored one with %q", got)
+	}
+	timer.GitHub = working
+	h.runs["repo workflow_run"] = []map[string]any{
+		runObj(12, "Nightly", "completed", "failure", "workflow_run", "CI", "abc", "ci.yml", "github-actions[bot]", created.Add(2*time.Hour)),
+	}
+	if got := stored(utc(23, 7, 0)); got != "failed" {
+		t.Fatalf("later follow-on not read: %q", got)
+	}
+	asked := len(h.methods)
+	stored(utc(23, 9, 0))
+	if len(h.methods) != asked {
+		t.Fatal("a failed reading was asked for again")
 	}
 }
 

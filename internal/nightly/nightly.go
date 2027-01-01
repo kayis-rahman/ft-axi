@@ -31,6 +31,9 @@ const (
 	// UI tests stop waiting for the checks, and a failed start is announced.
 	DueHour    = 4
 	LatestHour = 5
+	// rereadAfter spaces the readings of a run that passed or was skipped:
+	// each costs several requests of an hourly GitHub allowance.
+	rereadAfter = 30 * time.Minute
 	// RunName is what a workflow calls a run started with the nightly input.
 	RunName = "Nightly"
 )
@@ -66,6 +69,8 @@ type State struct {
 	// Results is each job's conclusion, filled once the run and any run it
 	// starts afterwards have been read. Empty means not read yet.
 	Results map[string]JobResult `json:"results,omitempty"`
+	// ReadAt is when each result was last read from GitHub.
+	ReadAt map[string]time.Time `json:"read_at,omitempty"`
 	// Said is each job's last logged line, so five-minute ticks do not repeat it.
 	Said     map[string]string `json:"said"`
 	Notified bool              `json:"notified"`
@@ -240,24 +245,39 @@ func notice(failed []string) string {
 
 func (t *Timer) job(ctx context.Context, s *State, j Job, now time.Time, dryRun bool) (string, error) {
 	key := name(j)
-	// A finished reading is not asked for again. A run that is still going, or
-	// one whose conclusion was never stored, is read on the next tick.
-	if s.Done[key] != "" && finished(s.Results[key]) {
-		return formatResult(s.Results[key]), nil
+	// A failed reading is final: nothing later can make it worse. Any other
+	// finished one can still gain a follow-on run that fails, so it is read
+	// again. A run that is still going, or one whose conclusion was never
+	// stored, is read on the next tick.
+	stored := s.Results[key]
+	kept := s.Done[key] != "" && finished(stored)
+	if kept && (stored.Result == failed || now.Sub(s.ReadAt[key]) < rereadAfter) {
+		return formatResult(stored), nil
 	}
 	runs, err := t.tonight(ctx, j, now)
 	if err != nil {
+		// A repeat reading that fails does not undo the one already stored.
+		if kept {
+			return formatResult(stored), nil
+		}
 		return "", err
+	}
+	if kept && len(runs) == 0 {
+		return formatResult(stored), nil
 	}
 	if len(runs) > 0 {
 		// Remember the run before reading it, so a tick killed while reading
 		// does not start a second one. The reading is not a start.
 		s.Done[key] = "already ran tonight"
 		res, rerr := t.conclude(ctx, j, runs, now)
+		if kept && (rerr != nil || res.Result == unread) {
+			return formatResult(stored), nil
+		}
 		if rerr != nil {
 			res = JobResult{Repo: j.Repo, Workflow: j.Workflow, Result: unread, Error: rerr.Error()}
 		}
 		s.Results[key] = res
+		s.ReadAt[key] = now
 		return formatResult(res), nil
 	}
 	// A start is recorded before GitHub lists the run. The next tick must not
@@ -344,6 +364,9 @@ func (t *Timer) load(now time.Time) (*State, error) {
 	}
 	if s.Results == nil {
 		s.Results = map[string]JobResult{}
+	}
+	if s.ReadAt == nil {
+		s.ReadAt = map[string]time.Time{}
 	}
 	if s.Said == nil {
 		s.Said = map[string]string{}
