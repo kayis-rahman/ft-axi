@@ -13,6 +13,8 @@ Open your tabs through `fm-brave-profile`, and never start a profile by hand (no
 Use it with your task key as `--owner`:
 
 1. `bin/fm-brave-profile start work` prints `profile`, `state` (`started` or `reused`) and `url`. It is headless by default; `--headed` opens a window only when the profile was down. To see a running one, use `show`, below.
+
+   A hidden Brave is started with the user agent a window sends (`Chrome`, not `HeadlessChrome`, which x.com answers with HTTP 403). It then sends empty `Sec-CH-UA` headers. If `start` warns that a hidden Brave still calls itself HeadlessChrome (one started before this, or whose version could not be read), `show` it before using X; `hide` afterwards starts it hidden again with the plain user agent.
 2. Attach your CDP client to `bin/fm-brave-profile url work`, never to a port you remember: a Brave already running may answer on another one. Agents drive the tab with agent-browser, below; a script uses `chromium.connectOverCDP(url)` in playwright. The profile's sign-ins are already in it.
 3. `bin/fm-brave-profile tab open work <page> --owner <key>` opens a background tab and prints its id (the CDP target id); drive that tab. With agent-browser, add `--session <key>` and it is attached to the tab for you. If your driver made the tab itself, record it with `tab add work <id> --owner <key>`.
 4. `tab close <id> --owner <key>` when the step is done. `tab keep <id> --owner <key>` leaves a tab open for a person. `tab list --owner <key>` shows yours.
@@ -35,7 +37,7 @@ To keep a page open for a person, list it: `tab add work <id> --owner <key> --ke
 
 ## Show a browser to a person
 
-Browsers stay hidden. Use only `show` and `hide` for windows: a person who asks to see that browser, or a task step's own window such as a voice take. A person's asking is their yes to restart it when nothing else is using it; a task step's window is hidden when its task ends, or at the next `tab close-all` that finds it free. A window already up before any `show`, from a person or `start --headed`, stays a person's and is never recorded for hiding.
+Browsers stay hidden. Use only `show` and `hide` for windows: a person who asks to see that browser, a task step's own window such as a voice take, or a `start` warning that the hidden browser calls itself HeadlessChrome when you need a site that refuses it, such as X. A person's asking is their yes to restart it when nothing else is using it; a task step's window is hidden when its task ends, or at the next `tab close-all` that finds it free. A window already up before any `show`, from a person or `start --headed`, stays a person's and is never recorded for hiding.
 
 - `bin/fm-brave-profile show work --owner <key>` restarts a hidden browser as a window with its pages back, or brings an existing window forward. The window opens on the computer running the browser. `hide work --owner <key>` restarts it hidden.
 - The restart reloads every page: uploads, downloads and unsaved page state are lost, tab ids change (`tab list` shows yours) and every driver must attach again.
