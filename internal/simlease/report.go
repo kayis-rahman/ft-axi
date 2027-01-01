@@ -34,8 +34,19 @@ func (l Lease) Status(ctx context.Context, id string) (State, error) {
 }
 
 // Peek says who holds the lease, empty for nobody, and how many runs wait for
-// it. It reads the lease's files and writes, creates and removes nothing.
+// it or for their turn to join the heavy-run line. It reads the lease's files
+// and writes, creates and removes nothing.
 func (l Lease) Peek() (held string, waiting int, err error) {
+	held, waiting, err = l.peek()
+	if err != nil {
+		return "", 0, err
+	}
+	_, turns, err := l.turn().peek()
+	return held, waiting + turns, err
+}
+
+// peek is Peek for one lock and its queue.
+func (l Lease) peek() (held string, waiting int, err error) {
 	f, err := os.Open(filepath.Join(l.Dir, "simulator.lock"))
 	switch {
 	case errors.Is(err, os.ErrNotExist):

@@ -34,7 +34,7 @@ Every tool follows the AXI rules (github.com/kunchenguid/axi): results and error
 
 - Run anything that uses any iOS simulator, a temporary iPad included, through `bin/fm-sim run` ([Simulator lease](docs/sim.md)). Use one device per run and never nest runs for two devices.
 - Use `bin/fm-sim shutdown` in place of `xcrun simctl shutdown`.
-- Put `infinitary-load-axi run` outside `fm-sim run`; outside such a run `fm-sim run` refuses it in its command or in a script it runs.
+- For a heavy simulator run, give its ask to `fm-sim run` or `temp` (`--processors`, `--memory-mib`) instead of wrapping it in `infinitary-load-axi run`: it then joins the line only once the simulator is free. Outside an admitted run, `fm-sim run` refuses `infinitary-load-axi run` in its command or in a script it runs.
 - For a temporary iPad use `bin/fm-sim temp` in place of `run`, never `simctl create`. It deletes only simulators it made and never erases one.
 - After changing `fm-sim`'s `simctl` calls, run the real test command named in [Simulator lease](docs/sim.md).
 

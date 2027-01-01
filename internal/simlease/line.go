@@ -8,8 +8,8 @@ import (
 	"github.com/kayis-rahman/ft-axi/internal/axi"
 )
 
-// A computer's heavy-run line starts one run when it has room for it. The order
-// is line outside, lease inside: a run that waits in the line holds no lease, and
+// A computer's heavy-run line starts one run when it has room for it. The lease
+// is taken inside the line: a run that waits in the line holds no lease, and
 // a run asked for inside an admitted one rides it without waiting. A lease held
 // outside any admitted run must therefore never wait in the line, since the run
 // the line has room for may be waiting for that lease.
@@ -24,7 +24,7 @@ func waitsInLine(args []string) bool { return len(args) > 0 && args[0] == "run" 
 
 func refused() error {
 	return axi.Usagef("%s run would wait in line while fm-sim run holds the simulator", LineProgram).
-		With("Put the line outside: `" + LineProgram + " run --processors <n> --memory-mib <n> -- fm-sim run -- <command>`")
+		With("Give the ask to fm-sim, which joins the line once the simulator is free: `fm-sim run --processors <n> --memory-mib <n> -- <command>`")
 }
 
 // standIn returns a folder to put first on the command's PATH, holding a link

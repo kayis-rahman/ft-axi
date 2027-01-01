@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -45,6 +46,24 @@ func TestSimRunRefusesATurnInTheLine(t *testing.T) {
 			}
 		})
 	}
+	// A line that admits at once, and notes its ask.
+	t.Run("given its ask, it joins the line and then runs", func(t *testing.T) {
+		bin, asked := t.TempDir(), filepath.Join(dir, "asked")
+		line := "#!/bin/sh\necho \"$1 $2 $3 $4 $5\" > " + asked + "\nshift 6\nINFINITARY_LOAD_HOLD=1 exec \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(bin, "infinitary-load-axi"), []byte(line), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(filepath.Join(dir, "fm-sim"), "run", "--processors", "3", "--memory-mib", "9000", "--", "/bin/sh", "-c", "echo held=$FM_SIM_HELD; exit 7")
+		cmd.Env = []string{"HOME=" + dir, "PATH=" + bin + ":" + dir + ":/bin:/usr/bin", "DEVICES=" + devices}
+		var exit *exec.ExitError
+		out, err := cmd.CombinedOutput()
+		if !errors.As(err, &exit) || exit.ExitCode() != 7 || !regexp.MustCompile(`held=\S`).Match(out) {
+			t.Fatalf("err = %v, want the command's own status from under the lease: %s", err, out)
+		}
+		if got, err := os.ReadFile(asked); err != nil || string(got) != "run --processors 3 --memory-mib 9000\n" {
+			t.Fatalf("the line was asked %q, %v", got, err)
+		}
+	})
 	// Inside an admitted run nothing stands in for the line: this PATH has none,
 	// so the shell finds no such command.
 	t.Run("inside an admitted run", func(t *testing.T) {

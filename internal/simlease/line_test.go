@@ -175,3 +175,72 @@ func TestAScriptStillReachesTheLineForEverythingButATurn(t *testing.T) {
 		t.Fatalf("the line was called with %q, %v", got, err)
 	}
 }
+
+// enter starts a run that means to join the line, whose line words are line, and
+// waits until it says it is waiting.
+func enter(t *testing.T, l Lease, line ...string) chan error {
+	t.Helper()
+	log, done := make(waitLog, 4), make(chan error, 1)
+	l.Log = log
+	go func() { done <- l.EnterLine(context.Background(), phone, []string{"true"}, line) }()
+	waits(t, log, done)
+	return done
+}
+
+// Intent: a run in the line holds memory, so it joins only once the simulator is
+// free, and one run at a time.
+func TestARunJoinsTheLineOnlyWhenTheSimulatorIsFree(t *testing.T) {
+	m := newMac(t)
+	l := Lease{Sys: m, Dir: t.TempDir(), Log: &bytes.Buffer{}, Poll: time.Millisecond}
+	dir := t.TempDir()
+	first, stop, second := filepath.Join(dir, "first"), filepath.Join(dir, "stop"), filepath.Join(dir, "second")
+
+	release := hold(t, l, m, phone)
+	a := enter(t, l, "sh", "-c", `touch "$0"; while [ -d "$2" ] && [ ! -e "$1" ]; do sleep 0.01; done`, first, stop, dir)
+	if exists(first) {
+		t.Fatal("joined the line while another run held the simulator")
+	}
+	release()
+	until(t, first)
+
+	b := enter(t, l, "touch", second)
+	if _, waiting, err := l.Peek(); err != nil || waiting != 1 {
+		t.Errorf("waiting = %d, %v, want the run waiting for its turn", waiting, err)
+	}
+	if exists(second) {
+		t.Fatal("two runs for the one simulator were in the line at once")
+	}
+	// The run in the line still gets the lease: nothing it needs is held.
+	if err := l.Run(context.Background(), phone, []string{"true"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stop, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, done := range []chan error{a, b} {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !exists(second) {
+		t.Fatal("the second run never joined the line")
+	}
+}
+
+func TestARunWaitsForAnUnleasedTestRunBeforeJoiningTheLine(t *testing.T) {
+	m := newMac(t)
+	if err := os.WriteFile(m.boot(phone), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.setCommands([]string{"/usr/bin/xcodebuild test -destination id=" + phone})
+	l := Lease{Sys: m, Dir: t.TempDir(), Poll: time.Millisecond}
+	joined := filepath.Join(t.TempDir(), "joined")
+	done := enter(t, l, "touch", joined)
+	if exists(joined) {
+		t.Fatal("joined the line while an xcodebuild was testing on the simulator")
+	}
+	m.setCommands(nil)
+	if err := <-done; err != nil || !exists(joined) {
+		t.Fatalf("did not join once the simulator was free: %v", err)
+	}
+}
