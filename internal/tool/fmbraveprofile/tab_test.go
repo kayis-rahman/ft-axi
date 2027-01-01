@@ -117,7 +117,7 @@ func startBrave(t *testing.T) *brave {
 		t.Fatal(err)
 	}
 	// The mock keychain keeps a fresh profile out of the person's Keychain.
-	args := append(braveprofile.Args(dir, "", 0, false), "--use-mock-keychain", "--password-store=basic")
+	args := append(braveprofile.Args(dir, "", "", 0, false), "--use-mock-keychain", "--password-store=basic")
 	cmd := exec.Command(braveprofile.BravePath, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {

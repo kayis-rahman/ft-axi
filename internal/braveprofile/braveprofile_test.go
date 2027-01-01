@@ -18,14 +18,31 @@ import (
 
 // Intent: Brave must use the kept dir, never its default profile.
 func TestArgs(t *testing.T) {
-	a := strings.Join(Args("/p/work", "", 9253, false), " ")
+	a := strings.Join(Args("/p/work", "", "", 9253, false), " ")
 	for _, w := range []string{"--remote-debugging-port=9253", "--user-data-dir=/p/work", "--headless=new", "--remote-debugging-address=127.0.0.1"} {
 		if !strings.Contains(a, w) {
 			t.Errorf("missing %s in %s", w, a)
 		}
 	}
-	if strings.Contains(strings.Join(Args("/p/work", "", 9253, true), " "), "--headless") {
+	if strings.Contains(strings.Join(Args("/p/work", "", "", 9253, true), " "), "--headless") {
 		t.Error("headed run must not be headless")
+	}
+}
+
+// Intent: X still loads in a Brave restarted hidden: it refuses a user agent
+// that says HeadlessChrome. The input is what Brave --version printed.
+func TestHiddenUserAgent(t *testing.T) {
+	ua := hiddenUserAgent("Brave Browser 159.1.101.68 \n")
+	want := "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+	if ua != want {
+		t.Fatalf("user agent = %q, want %q", ua, want)
+	}
+	if a := Args("/p/work", "", ua, 9253, false); !slices.Contains(a, "--user-agent="+want) {
+		t.Errorf("hidden Brave not given it: %q", a)
+	}
+	// A window sends the right one itself.
+	if a := strings.Join(Args("/p/work", "", ua, 9253, true), " "); strings.Contains(a, "--user-agent") {
+		t.Errorf("window given a user agent: %s", a)
 	}
 }
 
@@ -119,7 +136,7 @@ func TestMoveCacheToDrive(t *testing.T) {
 	if got, want := files(t, profile), []string{"Default/Cookies", "Default/Login Data", "Local State"}; !slices.Equal(got, want) {
 		t.Errorf("profile holds %q, want %q", got, want)
 	}
-	if a := Args(profile, cache, 9252, false); !slices.Contains(a, "--disk-cache-dir="+cache) {
+	if a := Args(profile, cache, "", 9252, false); !slices.Contains(a, "--disk-cache-dir="+cache) {
 		t.Errorf("Brave not told to cache on the drive: %q", a)
 	}
 }
@@ -139,7 +156,7 @@ func TestMoveCacheWithoutDrive(t *testing.T) {
 	if _, err := os.Stat(offload); !os.IsNotExist(err) {
 		t.Errorf("made %s", offload)
 	}
-	if a := strings.Join(Args(profile, cache, 9252, false), " "); strings.Contains(a, "--disk-cache-dir") {
+	if a := strings.Join(Args(profile, cache, "", 9252, false), " "); strings.Contains(a, "--disk-cache-dir") {
 		t.Errorf("cache flag without a drive: %s", a)
 	}
 }

@@ -50,7 +50,7 @@ func standIn() {
 	case standInBrave:
 		real := os.Getenv("FM_TEST_BRAVE")
 		args := append([]string{real}, os.Args[1:]...)
-		if !slices.Contains(args, "--headless=new") {
+		if !slices.Contains(args, "--headless=new") && !slices.Contains(args, "--version") {
 			if os.Getenv("FM_TEST_NO_WINDOW") != "" {
 				os.Exit(1)
 			}
@@ -189,6 +189,45 @@ func wantLines(t *testing.T, out string, lines ...string) {
 			t.Errorf("output lacks %q:\n%s", l, out)
 		}
 	}
+}
+
+// Intent: X still loads after the profile is restarted hidden, or the caller is
+// told to show the window first. X refuses a user agent saying HeadlessChrome.
+func TestHiddenBraveDoesNotCallItselfHeadless(t *testing.T) {
+	b := hiddenBrave(t)
+	sent := func() string {
+		v, up := braveprofile.Probe(t.Context(), b.port)
+		if !up {
+			t.Fatal("Brave does not answer")
+		}
+		return v.UserAgent
+	}
+	check := func(when string) {
+		if ua := sent(); !strings.Contains(ua, " Chrome/") || strings.Contains(ua, "Headless") {
+			t.Errorf("%s: user agent = %q", when, ua)
+		}
+	}
+	check("started hidden")
+	mustTool(t, "show", "work", "--owner", "A")
+	mustTool(t, "hide", "work", "--owner", "A")
+	check("hidden again")
+}
+
+func TestStartSaysToShowABraveStillCallingItselfHeadless(t *testing.T) {
+	// startBrave passes no user agent, as a Brave left running by an older build.
+	b := startBrave(t)
+	s := settingstest.Example()
+	p := s.Browser.Profiles["work"]
+	p.Port = b.port
+	s.Browser.Profiles["work"] = p
+	home, _ := os.UserHomeDir()
+	settingstest.Write(t, home, s)
+
+	out, warn, code := tool("start", "work")
+	if code != 0 {
+		t.Fatalf("start exited %d: %s", code, out)
+	}
+	wantLines(t, warn, "HeadlessChrome", "show work --owner")
 }
 
 func TestShowRestartsWithEachPageOnceAndItsOwner(t *testing.T) {
