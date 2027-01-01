@@ -134,6 +134,82 @@ func linkDefault(c Cache, opt Options) (string, error) {
 	return move(c, drop)
 }
 
+// restoreMissingTarget makes an empty cache folder where a default folder leads
+// to it through a link but the folder itself is gone, as when a cleanup removed
+// it. A dangling link stops a tool from making its own folder there. A link
+// that leads somewhere else, or a default folder that is not linked, is left
+// alone.
+func restoreMissingTarget(c Cache, dryRun bool) error {
+	if c.Default == "" && len(c.Also) == 0 {
+		return nil
+	}
+	if _, err := os.Lstat(c.Path); err == nil {
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	target := resolveLinks(c.Path)
+	for _, folder := range defaults(c) {
+		if filepath.Clean(folder) == filepath.Clean(c.Path) || resolveLinks(folder) != target {
+			continue
+		}
+		if dryRun {
+			return nil
+		}
+		return os.MkdirAll(c.Path, 0o755)
+	}
+	return nil
+}
+
+// resolveLinks returns path with every link along it replaced by its target,
+// even where that target is missing, so a dangling link still shows where it
+// leads. Missing folders are kept as written, and a link loop stops resolving.
+func resolveLinks(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	var out []string
+	todo := splitPath(abs)
+	hops := 0
+	for len(todo) > 0 {
+		part := todo[0]
+		todo = todo[1:]
+		if part == "." {
+			continue
+		}
+		if part == ".." {
+			if len(out) > 0 {
+				out = out[:len(out)-1]
+			}
+			continue
+		}
+		candidate := string(filepath.Separator) + strings.Join(append(append([]string{}, out...), part), string(filepath.Separator))
+		if info, err := os.Lstat(candidate); err == nil && info.Mode()&fs.ModeSymlink != 0 && hops < 40 {
+			if target, err := os.Readlink(candidate); err == nil {
+				hops++
+				if filepath.IsAbs(target) {
+					out = nil
+				}
+				todo = append(splitPath(target), todo...)
+				continue
+			}
+		}
+		out = append(out, part)
+	}
+	return string(filepath.Separator) + strings.Join(out, string(filepath.Separator))
+}
+
+func splitPath(path string) []string {
+	var parts []string
+	for _, part := range strings.Split(filepath.Clean(path), string(filepath.Separator)) {
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return parts
+}
+
 func newLink(c Cache) error {
 	if err := os.MkdirAll(c.Path, 0o755); err != nil {
 		return err

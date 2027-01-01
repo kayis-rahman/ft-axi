@@ -148,6 +148,10 @@ func Trim(c Cache, opt Options) Result {
 		opt.Busy = processRunning
 	}
 	r := Result{Cache: c}
+	if err := restoreMissingTarget(c, opt.DryRun); err != nil {
+		r.Error = fmt.Sprintf("%s: %v", c.Name, err)
+		return r
+	}
 	before, exists, err := Measure(c)
 	r.Before, r.After, r.Exists = before, before, exists
 	if err != nil {
