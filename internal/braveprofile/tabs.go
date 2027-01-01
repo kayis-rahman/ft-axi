@@ -414,16 +414,17 @@ func (k *Keeper) List(ctx context.Context, owner string) (tabs []Tab, err error)
 }
 
 // CloseAll closes every unkept tab of the owner, with the popups each opened,
-// and says how many listed tabs it closed, then the unlisted strays of hidden
-// profiles nobody else is using. It then hides the windows that were
-// only waiting for other work to finish.
+// and says how many listed tabs it closed, then hides the windows that were
+// only waiting for other work to finish, and then the unlisted strays of hidden
+// profiles nobody else is using. The hides run first so that the strays of a
+// profile that just stopped being a window close in the same run.
 func (k *Keeper) CloseAll(ctx context.Context, owner string) (closed int, strays []Strays, err error) {
 	err = k.locked(ctx, func(l *tabList, save func() error) error {
 		before := len(l.Tabs)
 		err := closeTabs(ctx, l, func(t Tab) bool { return t.Owner == owner && !t.Keep })
 		closed = before - len(l.Tabs)
-		strays = k.closeStrays(ctx, l, owner)
 		k.hideFreed(ctx, l, save)
+		strays = k.closeStrays(ctx, l, owner)
 		return err
 	})
 	return closed, strays, err
