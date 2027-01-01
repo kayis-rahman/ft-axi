@@ -24,6 +24,7 @@ Command-line tools that help coding agents share one Mac, in Go, built into one 
 | `ft-axi health` | read-only check of the timers, GitHub sign-in, Apple web session, ft-axi crashes and unread low-space notices; its timer posts one Mac notification per change ([docs/health.md](docs/health.md)) |
 | `ft-axi timer backup` | makes a daily checked copy of the Infinitary app's record on another drive |
 | `ft-axi timer nightly` | starts GitHub workflows at 4:00 in your time zone |
+| `ft-axi timer privacy` | opens one site pull request per app whose privacy text changed, never merges it, and checks the live page after the release |
 | `ft-axi timer testlab` | starts one repository's device test workflow a day |
 | `ft-axi timer stores` | saves what each store says about your apps once a day, for a panel to read |
 | `ft-axi timer update` | installs newly merged ft-axi that passed its check from a kept checkout while the Mac is idle |
@@ -55,6 +56,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 | `outside` | `asc` for the App Store, `gh` for workflows |
 | `timer nightly`, `timer testlab` | `gh`, signed in, and their settings sections |
 | `timer stores` | `asc` for the App Store, and a `stores` section |
+| `timer privacy` | `gh`, signed in, Go, and a `privacy` section |
 | `timer backup` | the Infinitary app's data folder, another drive and a `backup` section |
 | `timer update` | Git, a kept checkout and a [signed install](docs/install.md#signed-install) |
 | `health` | `launchctl`; `gh-axi` for the GitHub sign-in check; run `ft-axi health install` once on each Mac |
@@ -69,7 +71,7 @@ This builds the program into `~/.local/bin`; put that folder on your `PATH`, the
 - [Shared caches](docs/cache.md), [Colab GPU jobs](docs/colab-gpu.md), [release numbers](docs/release.md), [CI checks](docs/ci.md), [walk videos](docs/flow-walk.md), [Flow credit balance](docs/flow.md), [codespace](docs/codespace.md), [Claude cloud sessions](docs/cloud.md)
 - [Simulator lease](docs/sim.md), [browser profiles](docs/browser.md), [Lightpanda](docs/lightpanda.md)
 - [Contact sheets](docs/sheet.md), [memory](docs/memory.md), [stats](docs/stats.md), [health check](docs/health.md), [outside checks](docs/outside.md), [fm-guard hook](docs/guard.md), [private names](docs/private-names.md)
-- Timers: [backup](docs/backup-timer.md), [nightly](docs/nightly-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md)
+- Timers: [backup](docs/backup-timer.md), [nightly](docs/nightly-timer.md), [privacy](docs/privacy-timer.md), [Test Lab](docs/testlab-timer.md), [stores](docs/stores-timer.md), [update](docs/update-timer.md)
 - [Programs left running from a build folder](docs/stop-folder.md)
 - [Contributing](CONTRIBUTING.md): report issues and send pull requests
 

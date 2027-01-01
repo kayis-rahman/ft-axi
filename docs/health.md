@@ -10,6 +10,7 @@ For every timer whose settings section exists, it shows whether the launch agent
 |---|---|---|---|
 | `cache` | `com.fleet-tools.cache-trim` | hourly; late after 2 hours | the time of `~/Library/Logs/fm-cache.log` |
 | `nightly` | `com.fleet-tools.nightly-timer` | daily at 4:00 in `nightly.time_zone`, due by 5:00 | the nightly state file once every job's stored result is `passed` or `skipped`; otherwise each job's last `done` line in `~/Library/Logs/fm-nightly-timer.log` |
+| `privacy` | `com.fleet-tools.privacy-timer` | every 15 minutes; late after 2 hours | the privacy timer's state file |
 | `stores` | `com.fleet-tools.stores-timer` | daily at 7:00 in `stores.time_zone`, due by 8:00 | a saved stores snapshot with at least one listing read, else the newest such snapshot in its history, else the log |
 | `testlab` | `com.fleet-tools.testlab-timer` | daily at 10:23 UTC, due by 11:23 UTC | the last `dispatched` or `already-run` line in `~/Library/Logs/fm-testlab-timer.log` |
 | `update` | `com.fleet-tools.update-timer` | every 10 minutes | its last logged action or state file; only a failed install or a failed launch exit is a fault |
@@ -19,6 +20,7 @@ It also reads each nightly job's result for tonight: `passed`, `skipped`, `faile
 
 It also reports:
 
+- **Privacy pages:** a [privacy timer](privacy-timer.md) live check that still fails, and a privacy pull request that has waited a day for a merge.
 - **GitHub sign-in refused:** a read-only `gh-axi api user` call answers HTTP 401 or bad credentials. It never signs in.
 - **Ended Apple web session:** read only from the stores timer's saved snapshot, the way the stores timer last saved it. It never signs in. The report names the apps and says to sign in again with `asc web auth login`.
 - **ft-axi crash reports since the last install:** `ft-axi-*.ips` files in `~/Library/Logs/DiagnosticReports` and its `Retired` folder newer than `~/.local/bin/ft-axi`.
@@ -46,4 +48,4 @@ ft-axi health plist
 
 The alert is a Mac notification from the health timer, plus the health list printed by the existing daily outside-wait check (`ft-axi outside`, see [Outside checks](outside.md)). No second daily automation is added, and no Discord message is sent. The daily check runs `ft-axi health check` and brings the list on a card when something needs the owner.
 
-The health check uses the existing `cache`, `nightly`, `stores`, `testlab` and `backup` sections; it adds no settings keys ([Settings](settings.md)).
+The health check uses the existing `cache`, `nightly`, `privacy`, `stores`, `testlab` and `backup` sections; it adds no settings keys ([Settings](settings.md)).

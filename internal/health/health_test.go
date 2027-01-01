@@ -432,3 +432,41 @@ func writeNightlyPassed(t *testing.T, home string) {
 		t.Fatal(err)
 	}
 }
+
+// Intent (the owner's ask for the privacy timer): its failure is surfaced, and
+// so is a pull request the owner has not been able to see.
+func TestPrivacyTimerFaults(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	settingstest.Write(t, home, settings.Settings{Privacy: &settings.Privacy{
+		GitHubOwner: "example", Site: settings.PrivacySite{Repo: "site", Sources: "src/sources.json", Sync: "sync"},
+		Check: settings.PrivacyCheck{Repo: "tools", Dir: "kit"}, CommitName: "Bot", CommitEmail: "bot@example.com",
+		Apps: []settings.PrivacyApp{{Name: "Game", Page: "game", Repo: "game"}},
+	}})
+	dir := filepath.Join(home, "Library", "Application Support", "ft-privacy-timer")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	state := `{"last_success":"2026-12-31T11:50:00Z","pulls":{"game":{"number":7,"url":"https://example.com/pull/7","since":"2026-12-30T09:00:00Z"}},
+		"apps":{"game":{"blob":"1111","since":"2026-12-31T08:00:00Z","failed":"the page is behind"}}}`
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(state), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := Deps{
+		Launchctl:   launching(map[string]int{UpdateLabel: 0, PrivacyLabel: 0}),
+		GitHubCheck: func(context.Context) GitHubResult { return GitHubResult{State: "ok"} },
+	}
+	r, err := Check(context.Background(), d, time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := timerRow(t, r, "privacy"); row.State != "ok" {
+		t.Errorf("privacy row: %+v", row)
+	}
+	if f, ok := fault(r, "privacy-live:game:1111"); !ok || !strings.Contains(f.Text, "game") {
+		t.Errorf("no live fault: %+v", r.Faults)
+	}
+	if f, ok := fault(r, "privacy-pr:7"); !ok || !strings.Contains(f.Text, "https://example.com/pull/7") {
+		t.Errorf("no waiting fault: %+v", r.Faults)
+	}
+}
