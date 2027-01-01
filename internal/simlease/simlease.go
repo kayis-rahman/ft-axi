@@ -487,10 +487,16 @@ func (l Lease) acquire(ctx context.Context, d Device, argv []string) (release fu
 	return func() { f.Close() }, nil
 }
 
-// command is argv as the lease's holder runs it.
-func (l Lease) command(ctx context.Context, udid string, argv []string) (*exec.Cmd, error) {
+// plain is argv on this process's own input and output.
+func (l Lease) plain(ctx context.Context, argv []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd
+}
+
+// command is argv as the lease's holder runs it.
+func (l Lease) command(ctx context.Context, udid string, argv []string) (*exec.Cmd, error) {
+	cmd := l.plain(ctx, argv)
 	cmd.Env = append(os.Environ(), HeldEnv+"="+udid)
 	if !l.Admitted && l.Self != "" {
 		dir, err := l.standIn()
@@ -534,8 +540,7 @@ func (l Lease) Run(ctx context.Context, id string, argv []string) error {
 		return err
 	}
 	if l.Held == d.UDID {
-		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		cmd := l.plain(ctx, argv)
 		cmd.Env = append(os.Environ(), HeldEnv+"="+d.UDID)
 		return cmd.Run()
 	}

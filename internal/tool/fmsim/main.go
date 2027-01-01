@@ -21,6 +21,11 @@ import (
 
 var deviceFlag = axi.Flag{Name: "device", Value: "<name|udid>", Def: "iPhone 18 Pro", Help: "simulator"}
 
+var lineFlags = []axi.Flag{
+	{Name: "processors", Value: "<n>", Def: "", Help: "with --memory-mib: join the heavy-run line with this ask once the simulator is free"},
+	{Name: "memory-mib", Value: "<MiB>", Def: "", Help: "with --processors: the memory that ask declares"},
+}
+
 // statusLimit cuts the command lines status shows, which can be very long.
 const statusLimit = 500
 
@@ -32,14 +37,14 @@ var Spec = axi.Tool{
 	Commands: []*axi.Command{
 		{Name: "run", Args: "<command> [args...]", Min: 1, Max: -1, Passthrough: true,
 			Summary: "wait in line for the one lease, shut down any other booted iOS simulator, run the command,\nthen shut the simulator down if it was not booted before. The line serves an urgent run first,\nthen the run that has waited longest.",
-			Flags: []axi.Flag{deviceFlag,
-				{Name: "urgent", Def: false, Help: "take the lease before every run that is not urgent"}},
-			Examples: []string{"{} run -- xcodebuild test -scheme App", "{} run --device \"iPad Pro 13-inch\" --urgent -- make ui-test"}},
+			Flags: append([]axi.Flag{deviceFlag,
+				{Name: "urgent", Def: false, Help: "take the lease before every run that is not urgent"}}, lineFlags...),
+			Examples: []string{"{} run --processors 3 --memory-mib 9000 -- xcodebuild test -scheme App", "{} run -- xcrun simctl list", "{} run --device \"iPad Pro 13-inch\" --urgent -- make ui-test"}},
 		{Name: "temp", Args: "<command> [args...]", Min: 1, Max: -1, Passthrough: true,
 			Summary: "take the lease as run does, make an iPad on an installed iOS runtime, run the command,\nthen delete the iPad, whether the command succeeds, fails or is stopped. The command finds\nits udid in FM_SIM_UDID and in place of {udid} in its words. The iPad is not booted for it.\nIf this run is killed outright, the next run or sweep deletes it.",
-			Flags: []axi.Flag{
+			Flags: append([]axi.Flag{
 				{Name: "type", Value: "<name|id>", Def: "", Help: "iPad model, as simctl names it (default: the newest)"},
-				{Name: "urgent", Def: false, Help: "take the lease before every run that is not urgent"}},
+				{Name: "urgent", Def: false, Help: "take the lease before every run that is not urgent"}}, lineFlags...),
 			Examples: []string{"{} temp -- xcodebuild test -scheme App -destination id={udid}",
 				"{} temp --type \"iPad (A16)\" -- make ui-test"}},
 		{Name: "sweep", Summary: "delete the temporary iPads whose temp run died before deleting them; no other simulator\nis ever deleted", Examples: []string{"{} sweep"}},
@@ -51,11 +56,13 @@ var Spec = axi.Tool{
 	},
 	Notes: `The lease covers every device: run anything on any simulator through {} run
 or {} temp.
-The device defaults to "iPhone 18 Pro". Put infinitary-load-axi run outside:
-  infinitary-load-axi run ... -- {} run -- <command>
-so the lease is taken only once the heavy run has started. Outside such a run,
-{} run refuses infinitary-load-axi run in its command, so two runs never wait
-on each other.
+The device defaults to "iPhone 18 Pro". For a heavy run give its ask to run or
+temp, in place of putting infinitary-load-axi run around them:
+  {} run --processors <n> --memory-mib <MiB> -- <command>
+The run then joins the heavy-run line only once the simulator is free, so it
+holds no memory while it waits for it, and takes the lease once the line starts
+it. Without those words, run refuses infinitary-load-axi run in its command
+outside an admitted run, so two runs never wait on each other.
 `,
 }
 
@@ -130,6 +137,16 @@ func run(ctx context.Context, call *axi.Call, out io.Writer) error {
 	if name != "temp" && name != "sweep" {
 		device = call.String("device")
 	}
+	if name == "run" || name == "temp" {
+		line, err := lineCommand(call, device)
+		if err != nil {
+			return err
+		}
+		// Inside an admitted run the line has nothing left to wait for.
+		if line != nil && !l.Admitted {
+			return l.EnterLine(ctx, device, call.Args, line)
+		}
+	}
 	var d toon.Doc
 	switch name {
 	case "run":
@@ -184,6 +201,33 @@ func run(ctx context.Context, call *axi.Call, out io.Writer) error {
 	}
 	fmt.Fprint(out, d.String())
 	return nil
+}
+
+// lineCommand is the heavy-run line's words for this run: the ask, then this
+// same run without it. It is nil when the run gave no ask.
+func lineCommand(call *axi.Call, device string) ([]string, error) {
+	processors, memory := call.String("processors"), call.String("memory-mib")
+	if processors == "" && memory == "" {
+		return nil, nil
+	}
+	if processors == "" || memory == "" {
+		return nil, axi.Usagef("--processors and --memory-mib go together")
+	}
+	exe, words, err := invocation.Command()
+	if err != nil {
+		return nil, err
+	}
+	line := append([]string{simlease.LineProgram, "run", "--processors", processors, "--memory-mib", memory, "--", exe}, words...)
+	line = append(line, call.Command.Name)
+	if call.Command.Name == "run" {
+		line = append(line, "--device", device)
+	} else if kind := call.String("type"); kind != "" {
+		line = append(line, "--type", kind)
+	}
+	if call.Bool("urgent") {
+		line = append(line, "--urgent")
+	}
+	return append(append(line, "--"), call.Args...), nil
 }
 
 const stopsTool = "infinitary-stops-axi"

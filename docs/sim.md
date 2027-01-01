@@ -12,13 +12,17 @@ bin/fm-sim run --device <name or udid> -- <command>
 
 The device defaults to the iPhone 18 Pro. `fm-sim run` waits in line while any other run holds the lease; the line serves the run that has waited longest, and a run started with `--urgent` goes before every run that is not urgent. While a run holds the lease, it shuts down other booted iOS simulators that no run holds or tests on, runs the command, and shuts its own simulator down afterwards if the run booted it. Use one device per run and never nest runs for two devices.
 
-Put `infinitary-load-axi run` outside `fm-sim run`:
+For a heavy run, give its ask to `fm-sim run` or `fm-sim temp` instead of putting `infinitary-load-axi run` around them:
 
 ```sh
-infinitary-load-axi run ... -- bin/fm-sim run -- <command>
+bin/fm-sim run --processors <n> --memory-mib <MiB> -- <command>
 ```
 
-That way the lease is taken only once the heavy run has started and a queued run never leaves the simulator idle. Outside such a run, `fm-sim run` refuses `infinitary-load-axi run` in its command or a script it runs, so two runs never wait on each other.
+The run then waits outside the heavy-run line until the simulator is free: no run holds or waits for the lease, and no `xcodebuild` is testing on the device or another booted iOS simulator. Only then does it join the line, and it takes the lease once the line starts it. So it holds no memory while it waits for the simulator, and no lease while it waits in the line. One such run is in the line at a time. The others wait their turn, urgent first, then longest waiting. An urgent run does not pass the one already in the line.
+
+The older form, `infinitary-load-axi run ... -- bin/fm-sim run -- <command>`, still works, but joins the line at once and holds its memory while it waits for the simulator.
+
+Inside a run the line has already started, the two flags change nothing. Outside one, `fm-sim run` without them refuses `infinitary-load-axi run` in its command or a script it runs, and inside a lease it refuses the flags too, so two runs never wait on each other.
 
 Use `bin/fm-sim shutdown` in place of `xcrun simctl shutdown`. `fm-sim status` changes nothing; it shows who holds the lease and uses the device.
 
