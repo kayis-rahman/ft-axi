@@ -29,18 +29,18 @@ A tab nobody listed, such as the blank one a launch adds or one a driver opened 
 
 - A blank or new-tab page closes at once. The profile's only tab is left as it is.
 - A website (`http` or `https`) tab closes once a `close-all` first saw it more than 24 hours ago, whatever it holds: **a half-filled page there is lost.** Brave keeps no tab's age, so the day starts at that first sight and starts again after a restart.
-- Kept tabs, popups of a tab that is still open, Brave's own pages, files, and every tab in a window stay.
+- Kept tabs, popups of a tab that is still open, Brave's own pages, files, and every tab in a window stay. A window that `tab close-all` hides because its task ended is cleared of strays in that same run, not the next one.
 
 To keep a page open for a person, list it: `tab add work <id> --owner <key> --keep`.
 
 ## Show a browser to a person
 
-Browsers stay hidden. Use only `show` and `hide` for windows, and `show` only when a person asks to see that browser; their asking is their yes to restart it when nothing else is using it.
+Browsers stay hidden. Use only `show` and `hide` for windows: a person who asks to see that browser, or a task step's own window such as a voice take. A person's asking is their yes to restart it when nothing else is using it; a task step's window is hidden when its task ends, or at the next `tab close-all` that finds it free. A window already up before any `show`, from a person or `start --headed`, stays a person's and is never recorded for hiding.
 
 - `bin/fm-brave-profile show work --owner <key>` restarts a hidden browser as a window with its pages back, or brings an existing window forward. The window opens on the computer running the browser. `hide work --owner <key>` restarts it hidden.
 - The restart reloads every page: uploads, downloads and unsaved page state are lost, tab ids change (`tab list` shows yours) and every driver must attach again.
 - It refuses, changing nothing, while another owner has an open tab or another program is connected, and names them. Tell the person who it is; add `--interrupt` only after they say to.
-- A browser you showed is hidden again when your task ends (`show` registers the stop). If others are using it then, it stays a window and is hidden at a later `tab close-all` that finds it free.
+- A browser you showed is hidden again when your task ends (`show` registers the stop). If others are using it then, it stays a window and is hidden at a later `tab close-all` that finds it free; that same close-all closes its strays.
 - Closing the window by hand closes its tabs, other tasks' included: ask for `hide` instead.
 
 ## Drive your tab with agent-browser

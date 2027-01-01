@@ -127,7 +127,7 @@ func (k *Keeper) closeStraysIn(ctx context.Context, l *tabList, name, owner stri
 		}
 	}
 
-	// A window is a person's, and so may be any tab in it.
+	// A window may have a person looking at it, so any tab in it stays.
 	if Mode(ctx, name) != "hidden" {
 		return res, nil
 	}

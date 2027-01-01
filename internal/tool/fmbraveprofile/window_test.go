@@ -320,6 +320,35 @@ func TestTaskEndHidesOnceOthersAreDone(t *testing.T) {
 	wantLines(t, mustTool(t, "status"), fmt.Sprintf("work,%d,up,hidden", b.port))
 }
 
+// Intent (the close-all order): a close-all that hides a window whose task has
+// ended closes that profile's blank strays in the same run, not a later one.
+func TestCloseAllHidesAnEndedWindowThenClosesItsStrays(t *testing.T) {
+	b, url := hiddenBrave(t), site(t)
+	mustTool(t, "show", "work", "--owner", "A")
+	b.rawOpen("about:blank")
+	b.open(url+"/b", "B")
+	pid := b.pid()
+
+	out, _, code := tool("hide", "work", "--task-end", "--owner", "A")
+	if code != 1 || b.pid() != pid {
+		t.Fatalf("A's task end with B's tab open: exit %d, restarted %v: %s", code, b.pid() != pid, out)
+	}
+	wantLines(t, out, "B has 1 open tab(s)")
+
+	out = mustTool(t, "tab", "close-all", "--owner", "B")
+	wantLines(t, out, "tabs: closed 1 of B", "unlisted_closed[1]{profile,blank,websites}:\n  work,1,0")
+	wantLines(t, mustTool(t, "status"), fmt.Sprintf("work,%d,up,hidden", b.port))
+	left := b.pages()
+	if len(left) != 1 {
+		t.Fatalf("tabs left = %v, want the one blank tab", left)
+	}
+	for _, p := range left {
+		if p.URL != "about:blank" {
+			t.Errorf("tab left at %s, want about:blank", p.URL)
+		}
+	}
+}
+
 func TestShowThatCannotOpenAWindowLeavesTheBrowserRunning(t *testing.T) {
 	b, url := hiddenBrave(t), site(t)
 	b.open(url+"/one", "A")
