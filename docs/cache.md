@@ -6,7 +6,7 @@
 
 - `status`: print each managed cache, its location, its size and its cap. A cache whose tool's default folder does not lead to that location reads `default not linked`. It reads only.
 - `link [--dry-run]`: on a Mac, make each such default folder a link to the location, first moving what it holds. It copies the files, swaps in the link and only then removes the old copy. A folder whose tool is seen running, or that already links somewhere else, is left as it is. pip runs under Python's process name, so it is not checked: what it writes during a move may be downloaded again. `--dry-run` changes nothing and must be spelled exactly.
-- `trim [--dry-run]`: trim caches over their cap, oldest entries first. Where the settings file says so, it then deletes [build folders, temporary files and Claude history](#build-folders-temporary-files-claude-history-and-low-space). `--dry-run` prints what would be removed and deletes nothing; it must be spelled exactly. The hourly launch job runs `trim`.
+- `trim [--dry-run]`: trim caches over their cap, oldest entries first. Where a cache's default folder is a link to its location and that folder is missing, it makes the empty folder again so later runs still reach the cache through the link. Where the settings file says so, it then deletes [build folders, temporary files and Claude history](#build-folders-temporary-files-claude-history-and-low-space). `--dry-run` prints what would be removed, makes no folder and deletes nothing; it must be spelled exactly. The hourly launch job runs `trim`.
 - `notice`: print the disk space notices not printed before, and mark them printed.
 - `install` / `uninstall`: load or remove the launchd job `com.fleet-tools.cache-trim`, which runs `trim` every hour and logs to `~/Library/Logs/fm-cache.log`. `install` refuses a task worktree: build and install `ft-axi` from the kept checkout (`docs/install.md`), then run `ft-axi cache install`.
 - `plist`: print the launchd job, or on Linux the systemd units.
@@ -69,7 +69,7 @@ Clearing `derived-data` removes Xcode's build products, logs and test results th
 - **spared in use**: go-rod's downloaded browsers (one folder per revision) and its test profiles (one folder per launch) are trimmed as `entries`, but a folder that a running process names on its command line stays, however old. The trim reads the processes with `ps` before each removal and removes nothing from the cache if it cannot. go-rod downloads a missing browser again by itself. A profile kept somewhere else with `UserDataDir` is not covered.
 - **`clear-when-idle`**: clears the whole folder contents when the cache is over its ceiling, and only when none of the processes named in the catalog entry is running (`pgrep -x`). If a tool is running, the timer skips the cache and says so. It keeps the cache root folder and handles Go's read-only module folders.
 
-The timer never waits for an idle gap for the Go build cache, and it never changes a default link. A cache's root folder stays even when empty, and so do the Go build cache's two-hex folders.
+The timer never waits for an idle gap for the Go build cache, and it never changes a default link. Where a default folder links to a cache's location and a cleanup has removed that folder, the timer makes the empty folder again behind the link so a later run can write there; a link that leads somewhere else is left alone. A cache's root folder stays even when empty, and so do the Go build cache's two-hex folders.
 
 ## Build folders, temporary files, Claude history and low space
 

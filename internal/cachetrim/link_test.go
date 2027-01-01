@@ -150,6 +150,103 @@ func TestLinkedThroughAParentLink(t *testing.T) {
 	}
 }
 
+// Intent (the task's goal): a cleanup that removes a cache's folder under a
+// link cannot stop later runs, because the hourly trim makes the empty folder
+// again behind every link that leads there.
+func TestTrimRecreatesTheMissingFolderBehindCacheLinks(t *testing.T) {
+	t.Run("default and also folders link straight to the cache", func(t *testing.T) {
+		root := t.TempDir()
+		c := Cache{
+			Name:    "pnpm",
+			Default: filepath.Join(root, "home/Library/pnpm/store"),
+			Also:    []string{filepath.Join(root, "tools/.pnpm-store")},
+			Path:    filepath.Join(root, "work/offload/.pnpm-store"),
+		}
+		for _, used := range append([]string{c.Default}, c.Also...) {
+			if err := os.MkdirAll(filepath.Dir(used), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(c.Path, used); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := Trim(c, Options{Now: now, Busy: idleTools})
+		if r.Error != "" {
+			t.Fatalf("trim: %s", r.Error)
+		}
+		if !Linked(c) {
+			t.Fatal("the default folders do not lead to the cache after trim")
+		}
+		if entries, err := os.ReadDir(c.Path); err != nil || len(entries) != 0 {
+			t.Fatalf("the cache folder is %v (%v), want an empty folder", entries, err)
+		}
+	})
+
+	t.Run("a parent link such as ~/.cache/rod points at the missing folder", func(t *testing.T) {
+		root := t.TempDir()
+		dotCache := filepath.Join(root, "drive/offload/dot-cache")
+		if err := os.MkdirAll(filepath.Join(root, "home/.cache"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rod := filepath.Join(root, "home/.cache/rod")
+		if err := os.Symlink(filepath.Join(dotCache, "rod"), rod); err != nil {
+			t.Fatal(err)
+		}
+		c := Cache{
+			Name:     "rod-browser",
+			Default:  filepath.Join(rod, "browser"),
+			Path:     filepath.Join(dotCache, "rod/browser"),
+			Strategy: Entries, Cap: 2 * GiB, Trim: GiB, MinAge: time.Hour,
+		}
+		r := Trim(c, Options{Now: now})
+		if r.Error != "" {
+			t.Fatalf("trim: %s", r.Error)
+		}
+		if info, err := os.Stat(c.Path); err != nil || !info.IsDir() {
+			t.Fatalf("the missing folder behind %s is %v (%v), want a folder", rod, info, err)
+		}
+		if !Linked(c) {
+			t.Fatal("the default folder does not reach the cache through the parent link")
+		}
+	})
+}
+
+// Intent: trim changes no link, makes no folder for a tool that never linked
+// its default folder, and a dry run makes nothing either.
+func TestTrimLeavesUnlinkedAndForeignFoldersAlone(t *testing.T) {
+	linked := func(t *testing.T, target string) Cache {
+		t.Helper()
+		root := t.TempDir()
+		used := filepath.Join(root, "home/.cache/uv")
+		if err := os.MkdirAll(filepath.Dir(used), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, used); err != nil {
+			t.Fatal(err)
+		}
+		return Cache{Name: "uv", Default: used, Path: filepath.Join(root, "drive/uv")}
+	}
+
+	root := t.TempDir()
+	c := linked(t, filepath.Join(root, "drive/uv"))
+	if r := Trim(c, Options{Now: now, DryRun: true}); r.Error != "" || exists(c.Path) || Linked(c) {
+		t.Fatalf("a dry run made the cache folder: %+v", r)
+	}
+
+	root = t.TempDir()
+	elsewhere := filepath.Join(root, "elsewhere/uv")
+	foreign := linked(t, elsewhere)
+	if r := Trim(foreign, Options{Now: now}); r.Error != "" || exists(foreign.Path) || exists(elsewhere) {
+		t.Fatalf("trim followed a link set elsewhere: %+v", r)
+	}
+
+	root = t.TempDir()
+	unlinked := Cache{Name: "uv", Default: filepath.Join(root, "home/.cache/uv"), Path: filepath.Join(root, "drive/uv")}
+	if r := Trim(unlinked, Options{Now: now}); r.Error != "" || exists(unlinked.Path) {
+		t.Fatalf("trim made a cache folder with no link: %+v", r)
+	}
+}
+
 // Intent (the task's goal): one pnpm store replaces the three, the internal one
 // moved to the drive. Their indexes cannot be merged, so a second copy is
 // dropped, and a store a program has open is left until it lets go.
