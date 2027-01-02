@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func drive(t *testing.T) Drive {
 
 func options(d Drive) Options {
 	return Options{Now: later, Drives: []Drive{d}, Use: ReadUse, Free: FreeBytes,
-		Finished: func() (map[string]bool, error) { return map[string]bool{}, nil }}
+		Tasks: func() (map[string]bool, error) { return map[string]bool{}, nil }}
 }
 
 // record makes a task record with the columns the app's tasks table has that
@@ -116,7 +117,7 @@ func TestFinishedAndUnusedBuildFoldersGo(t *testing.T) {
 
 	opt := options(d)
 	opt.BuildIdle = 24 * time.Hour
-	opt.Finished = func() (map[string]bool, error) { return FinishedTasks(db) }
+	opt.Tasks = func() (map[string]bool, error) { return Tasks(db) }
 	rep := mustRun(t, opt)
 
 	for name, want := range map[string]bool{
@@ -145,7 +146,7 @@ func TestUnreadableTaskRecordOnlyExpiresUnused(t *testing.T) {
 	old := write(t, filepath.Join(d.Root, "BuildCache/bbbb2222/a"), 1)
 	opt := options(d)
 	opt.BuildIdle = 24 * time.Hour
-	opt.Finished = func() (map[string]bool, error) { return FinishedTasks(filepath.Join(d.Root, "none.db")) }
+	opt.Tasks = func() (map[string]bool, error) { return Tasks(filepath.Join(d.Root, "none.db")) }
 	rep := mustRun(t, opt)
 	if !there(recent) || there(old) || len(rep.Warnings) != 1 {
 		t.Errorf("recent there %v, old there %v, warnings %q", there(recent), there(old), rep.Warnings)
@@ -169,7 +170,7 @@ func TestFolderWithAProgramStays(t *testing.T) {
 
 	opt := options(d)
 	opt.BuildIdle, opt.TempAge = 24*time.Hour, 24*time.Hour
-	opt.Finished = func() (map[string]bool, error) { return map[string]bool{"works": true}, nil }
+	opt.Tasks = func() (map[string]bool, error) { return map[string]bool{"works": true}, nil }
 	mustRun(t, opt)
 	for _, path := range []string{works, reads, named, inTemp} {
 		if !there(path) {
@@ -324,6 +325,42 @@ func TestLowSpaceTakesTheOldestFirst(t *testing.T) {
 	rep = mustRun(t, opt)
 	if there(newer) || there(cached) || !there(now) || !rep.Short {
 		t.Fatalf("newer %v, cache under its ceiling %v, folder used a minute ago %v, short %v", there(newer), there(cached), there(now), rep.Short)
+	}
+}
+
+// Intent (the task's goal): low space leaves an open task's build folder,
+// however long it has rested, and takes a finished task's and an unowned one.
+// The notice names what went.
+func TestLowSpaceLeavesOpenTasks(t *testing.T) {
+	d := drive(t)
+	paths := map[string]string{}
+	for name, ago := range map[string]time.Duration{"aaaa1111": 9 * time.Hour, "SCR-2": 8 * time.Hour, "cccc3333": 7 * time.Hour, "dddd4444": 3 * time.Hour} {
+		paths[name] = write(t, filepath.Join(d.Root, "BuildCache", name, "f"), 100)
+		touch(t, paths[name], ago)
+		touch(t, filepath.Dir(paths[name]), ago)
+	}
+	db := record(t, "('aaaa1111','t','running','SCR-1'), ('e5','t','review','SCR-2'), ('cccc3333','t','done','SCR-3')")
+	opt := options(d)
+	opt.Tasks = func() (map[string]bool, error) { return Tasks(db) }
+	opt.Free, opt.Floor = filled(1000), 2000
+
+	// With the record unreadable any folder may be an open task's.
+	blind := opt
+	blind.Tasks = func() (map[string]bool, error) { return Tasks(filepath.Join(d.Root, "none.db")) }
+	rep := mustRun(t, blind)
+	if len(rep.Removed) != 0 || len(rep.Warnings) != 1 || !rep.Short {
+		t.Fatalf("no record: %+v", rep)
+	}
+
+	rep = mustRun(t, opt)
+	for name, want := range map[string]bool{"aaaa1111": true, "SCR-2": true, "cccc3333": false, "dddd4444": false} {
+		if got := there(paths[name]); got != want {
+			t.Errorf("%s still there: %v, want %v (%+v)", name, got, want, rep)
+		}
+	}
+	text, err := Record(filepath.Join(t.TempDir(), "n.json"), rep, opt.Floor, later)
+	if err != nil || !strings.HasSuffix(text, " Deleted: BuildCache/cccc3333, BuildCache/dddd4444.") {
+		t.Errorf("notice %q, %v", text, err)
 	}
 }
 
