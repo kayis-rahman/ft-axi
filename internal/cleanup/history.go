@@ -84,7 +84,7 @@ func (r *run) conversation(paths []string, use Use, cutoff time.Time) error {
 		trees[i] = t
 	}
 	for i, path := range paths {
-		if err := r.delete("", "", path, trees[i], History); err != nil {
+		if err := r.delete("", "", Item{Path: path, Name: filepath.Base(path), Why: History}, trees[i]); err != nil {
 			return err
 		}
 	}
