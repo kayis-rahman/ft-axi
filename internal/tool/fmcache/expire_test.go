@@ -44,6 +44,8 @@ func TestTrimDeletesEarlyAndTellsOnce(t *testing.T) {
 		return &expiry{
 			options: cleanup.Options{
 				Now: later, Drives: []cleanup.Drive{{Root: root}}, Floor: 1000, Use: cleanup.ReadUse,
+				// The record lists no task, so the folder is no open task's.
+				Tasks: func() (map[string]bool, error) { return map[string]bool{}, nil },
 				// A drive 1200 bytes large: what the folder holds is not free.
 				Free: func(string) (int64, error) {
 					if _, err := os.Stat(build); err == nil {
@@ -83,7 +85,8 @@ func TestTrimDeletesEarlyAndTellsOnce(t *testing.T) {
 	}
 	// Still under the floor an hour later, with nothing left: said once a day.
 	call("trim")
-	if len(told) != 1 || !strings.Contains(told[0], "deleted 1 build folders or caches early (500 B)") || !strings.Contains(told[0], "Still under the 1000 B floor") {
+	if len(told) != 1 || !strings.Contains(told[0], "deleted 1 build folders or caches early (500 B)") || !strings.Contains(told[0], "Still under the 1000 B floor") ||
+		!strings.HasSuffix(told[0], " Deleted: BuildCache/aaaa1111.") {
 		t.Fatalf("told %q", told)
 	}
 	call("notice", "deleted 1 build folders or caches early")
