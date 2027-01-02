@@ -69,10 +69,12 @@ type Options struct {
 	// alone.
 	Worktrees string
 	// Caches may be trimmed early when a drive is under Floor.
-	Caches   []cachetrim.Cache
-	Finished func() (map[string]bool, error)
-	Use      func() (Use, error)
-	Free     func(folder string) (int64, error)
+	Caches []cachetrim.Cache
+	// Tasks says for each task's id and key, lower case, whether it is done or
+	// dropped.
+	Tasks func() (map[string]bool, error)
+	Use   func() (Use, error)
+	Free  func(folder string) (int64, error)
 	// Busy is passed to the caches' trim; nil uses pgrep.
 	Busy func(cachetrim.Cache) (bool, error)
 }
@@ -80,6 +82,8 @@ type Options struct {
 // Item is one folder, file or cache that was removed, or on a dry run would be.
 type Item struct {
 	Path string
+	// Name is what a notice calls it.
+	Name string
 	Why  string
 	Size int64
 	// Videos counts the videos moved to the drive's archive folder first.
@@ -130,6 +134,8 @@ type run struct {
 	Report
 	// planned is what a dry run would have freed from each drive.
 	planned map[string]int64
+	// finished is Tasks' reading, nil where it could not be read.
+	finished map[string]bool
 }
 
 // Run applies the rules that are on. A failure to read what programs are doing
@@ -154,6 +160,9 @@ func Run(opt Options) (Report, error) {
 	}
 	if _, err := r.Use(); err != nil {
 		return r.Report, errors.Join(append(errs, fmt.Errorf("nothing deleted: what programs have open cannot be read: %w", err))...)
+	}
+	if r.BuildIdle > 0 || r.Floor > 0 {
+		r.readTasks()
 	}
 	if r.BuildIdle > 0 {
 		errs = append(errs, r.builds())
@@ -201,19 +210,23 @@ func (r *run) buildFolders() (list []folder, err error) {
 	return list, err
 }
 
+func (r *run) readTasks() {
+	err := errors.New("no task record")
+	if r.Tasks != nil {
+		r.finished, err = r.Tasks()
+	}
+	if err != nil {
+		r.finished = nil
+		r.Warnings = append(r.Warnings, "which tasks are open is unknown, so low space takes no build folder and only unused ones go: "+err.Error())
+	}
+}
+
 func (r *run) builds() error {
 	list, err := r.buildFolders()
-	done := map[string]bool{}
-	if r.Finished != nil {
-		var readErr error
-		if done, readErr = r.Finished(); readErr != nil {
-			r.Warnings = append(r.Warnings, "finished tasks are unknown, so only unused folders go: "+readErr.Error())
-		}
-	}
 	cutoff := r.Now.Add(-r.BuildIdle)
 	for _, f := range list {
 		why, newer := Unused, cutoff
-		if done[strings.ToLower(f.name)] {
+		if r.finished[strings.ToLower(f.name)] {
 			why, newer = Finished, time.Time{}
 		}
 		t, scanErr := scan(f.path, newer)
@@ -240,13 +253,15 @@ func (r *run) remove(f folder, t tree, why string) error {
 		r.Kept = append(r.Kept, f.path+": a program is using it")
 		return nil
 	}
-	return r.delete(f.drive, filepath.Join("build-videos", f.name), f.path, t, why)
+	item := Item{Path: f.path, Name: "BuildCache/" + f.name, Why: why}
+	return r.delete(f.drive, filepath.Join("build-videos", f.name), item, t)
 }
 
-// delete removes path, a folder or a file. A video is never deleted: it moves
-// to the folder kind of the drive's archive folder.
-func (r *run) delete(drive, kind, path string, t tree, why string) error {
-	item := Item{Path: path, Why: why, Size: t.size, Videos: len(t.videos)}
+// delete removes item's path, a folder or a file. A video is never deleted: it
+// moves to the folder kind of the drive's archive folder.
+func (r *run) delete(drive, kind string, item Item, t tree) error {
+	path := item.Path
+	item.Size, item.Videos = t.size, len(t.videos)
 	for _, v := range t.videos {
 		item.Size -= v.size
 	}
@@ -330,7 +345,7 @@ func (r *run) temp() error {
 			if t.recent || use.Holds(path) || r.holdsCache(path) {
 				continue
 			}
-			errs = append(errs, r.delete(d.Root, filepath.Join("temp-videos", e.Name()), path, t, Old))
+			errs = append(errs, r.delete(d.Root, filepath.Join("temp-videos", e.Name()), Item{Path: path, Name: e.Name(), Why: Old}, t))
 		}
 	}
 	return errors.Join(errs...)
@@ -370,9 +385,9 @@ func (r *run) low() (map[string]bool, error) {
 	return low, nil
 }
 
-// floor takes the oldest resting build folders, then idle working copies'
-// packages and build output, then trims the caches, until no drive is under the
-// floor.
+// floor takes the oldest resting build folders of no open task, then idle
+// working copies' packages and build output, then trims the caches, until no
+// drive is under the floor.
 func (r *run) floor() error {
 	low, err := r.low()
 	if err != nil || len(low) == 0 {
@@ -384,11 +399,19 @@ func (r *run) floor() error {
 		folder
 		tree
 	}
-	list, err := r.buildFolders()
+	var list []folder
+	if r.finished != nil {
+		list, err = r.buildFolders()
+	}
 	var candidates []candidate
 	for _, f := range list {
 		// A dry run has not deleted what an earlier rule listed.
 		if !low[f.drive] || slices.ContainsFunc(r.Removed, func(it Item) bool { return it.Path == f.path }) {
+			continue
+		}
+		// An open task may be waiting for days with no program in its folder.
+		if finished, known := r.finished[strings.ToLower(f.name)]; known && !finished {
+			r.Kept = append(r.Kept, f.path+": its task is still open")
 			continue
 		}
 		t, scanErr := scan(f.path, time.Time{})
@@ -448,7 +471,7 @@ func (r *run) floor() error {
 		}
 		if res.Freed > 0 {
 			r.planned[drive] += res.Freed
-			r.Removed = append(r.Removed, Item{Path: c.Path, Why: LowSpace, Size: res.Freed})
+			r.Removed = append(r.Removed, Item{Path: c.Path, Name: c.Name + " cache", Why: LowSpace, Size: res.Freed})
 		}
 		var lowErr error
 		if low, lowErr = r.low(); lowErr != nil {

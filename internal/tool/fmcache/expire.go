@@ -84,7 +84,7 @@ func systemExpiry(now time.Time, caches []cachetrim.Cache) (*expiry, error) {
 		Floor:     int64(set.FreeFloorGB) * cachetrim.GiB,
 		Caches:    caches,
 		Worktrees: worktrees,
-		Finished:  func() (map[string]bool, error) { return cleanup.FinishedTasks(record) },
+		Tasks:     func() (map[string]bool, error) { return cleanup.Tasks(record) },
 		Use:       cleanup.ReadUse,
 		Free:      cleanup.FreeBytes,
 	}

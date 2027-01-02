@@ -111,7 +111,7 @@ func (r *run) clearWorktree(drive, worktree string) error {
 		if err != nil {
 			return err
 		}
-		if err := r.delete(drive, filepath.Join("worktree-videos", rel), path, t, LowSpace); err != nil {
+		if err := r.delete(drive, filepath.Join("worktree-videos", rel), Item{Path: path, Name: rel, Why: LowSpace}, t); err != nil {
 			return err
 		}
 	}

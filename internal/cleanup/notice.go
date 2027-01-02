@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kayis-rahman/ft-axi/internal/cachetrim"
@@ -75,11 +76,11 @@ func Record(file string, r Report, floor int64, now time.Time) (string, error) {
 	if !r.Low {
 		return "", nil
 	}
-	var early int
+	var early []string
 	var freed int64
 	for _, it := range r.Removed {
 		if it.Why == LowSpace {
-			early++
+			early = append(early, it.Name)
 			freed += it.Size
 		}
 	}
@@ -87,16 +88,20 @@ func Record(file string, r Report, floor int64, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if early == 0 && (!r.Short || toldSince(list, "", now.Add(-repeatAfter))) {
+	if len(early) == 0 && (!r.Short || toldSince(list, "", now.Add(-repeatAfter))) {
 		return "", nil
 	}
 	text := "Low disk space."
-	if early > 0 {
-		text = fmt.Sprintf("Low disk space: deleted %d build folders or caches early (%s).", early, cachetrim.Human(freed))
+	if len(early) > 0 {
+		text = fmt.Sprintf("Low disk space: deleted %d build folders or caches early (%s).", len(early), cachetrim.Human(freed))
 	}
 	text += " " + cachetrim.Human(r.Free) + " free now."
 	if r.Short {
 		text += fmt.Sprintf(" Still under the %s floor, and nothing more is safe to delete.", cachetrim.Human(floor))
+	}
+	// Last, as macOS cuts a long notification short.
+	if len(early) > 0 {
+		text += " Deleted: " + strings.Join(early, ", ") + "."
 	}
 	list = append(list, Notice{Time: now, Text: text})
 	return text, saveNotices(file, list[max(0, len(list)-keptNotices):])

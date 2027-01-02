@@ -15,7 +15,7 @@ func TaskRecord(home string) string {
 	return filepath.Join(home, "Library", "Application Support", "infinitary", "firstmate.db")
 }
 
-type taskRow struct{ ID, Key string }
+type taskRow struct{ ID, Key, Status string }
 
 func queryTasks(db, query string) ([]taskRow, error) {
 	// sqlite3 would name a missing file in a less useful way.
@@ -52,19 +52,20 @@ func TaskKeys(db string) (map[string]string, error) {
 	return keys, nil
 }
 
-// FinishedTasks reads the ids and keys of tasks that are done or dropped, lower
-// case. It only reads.
-func FinishedTasks(db string) (map[string]bool, error) {
-	rows, err := queryTasks(db, "select id, key from tasks where status in ('done', 'dropped')")
+// Tasks reads, for each task's id and key in lower case, whether it is done or
+// dropped. It only reads.
+func Tasks(db string) (map[string]bool, error) {
+	rows, err := queryTasks(db, "select id, key, status from tasks")
 	if err != nil {
 		return nil, err
 	}
-	done := map[string]bool{}
+	finished := map[string]bool{}
 	for _, r := range rows {
-		done[strings.ToLower(r.ID)] = true
+		done := r.Status == "done" || r.Status == "dropped"
+		finished[strings.ToLower(r.ID)] = done
 		if r.Key != "" {
-			done[strings.ToLower(r.Key)] = true
+			finished[strings.ToLower(r.Key)] = done
 		}
 	}
-	return done, nil
+	return finished, nil
 }
